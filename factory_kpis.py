@@ -171,7 +171,7 @@ def render_factory_kpis():
             placeholder="Enter factory name"
         )
 
-                c1, c2 = st.columns(2)
+        c1, c2 = st.columns(2)
 
         with c1:
             process = st.selectbox(
