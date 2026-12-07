@@ -5,6 +5,7 @@ import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 from pathlib import Path
+import factory_kpis
 
 st.set_page_config(
     page_title="UrjaOS | Energy Intelligence",
@@ -161,7 +162,8 @@ page = st.sidebar.radio(
     [
         "Plant Control Tower",
         "Machine Diagnostics",
-        "Data Quality & Scope"
+        "Data Quality & Scope",
+        "Factory Configuration & KPIs"
     ]
 )
 
@@ -599,6 +601,9 @@ elif page == "Data Quality & Scope":
     factory. It is used to validate load analytics and is
     not a measurement of an Indian forging factory.
     ''')
+elif page == "Factory Configuration & KPIs":
+
+    factory_kpis.render_factory_kpis()
 
 # ------------------------------------------------------------
 # 10. Footer
