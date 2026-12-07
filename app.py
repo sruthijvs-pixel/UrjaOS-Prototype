@@ -590,7 +590,7 @@ if page == "Plant Control Tower":
 
     st.markdown("### 2. Carbon Performance")
 
-        if carbon_result:
+    if carbon_result:
 
         carbon_summary = carbon_result["summary"]
 
