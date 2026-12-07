@@ -185,10 +185,23 @@ def render_factory_kpis():
             )
 
         with c2:
-            reporting_period = st.text_input(
-                "Reporting period",
-                value="Monthly"
-            )
+          reporting_period = st.selectbox(
+    "Reporting period",
+    [
+        "Daily",
+        "Weekly",
+        "Monthly",
+        "Quarterly (3 months)",
+        "Half-yearly (6 months)",
+        "Annual"
+    ],
+    index=2
+)
+
+period_end_date = st.date_input(
+    "Period ending date"
+)
+
 
             data_basis = st.selectbox(
                 "Nature of data",
@@ -336,6 +349,7 @@ def render_factory_kpis():
                 "Industry": industry,
                 "Process": process,
                 "Period": reporting_period,
+                "Period ending date": str(period_end_date),
                 "Data basis": data_basis,
                 "Production unit": output_unit,
                 "Total production": total_output,
