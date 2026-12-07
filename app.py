@@ -6,6 +6,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from pathlib import Path
 import factory_kpis
+import savings_module
 
 st.set_page_config(
     page_title="UrjaOS | Energy Intelligence",
@@ -163,7 +164,8 @@ page = st.sidebar.radio(
         "Plant Control Tower",
         "Machine Diagnostics",
         "Data Quality & Scope",
-        "Factory Configuration & KPIs"
+        "Factory Configuration & KPIs",
+        "Savings & Performance"
     ]
 )
 
@@ -604,6 +606,10 @@ elif page == "Data Quality & Scope":
 elif page == "Factory Configuration & KPIs":
 
     factory_kpis.render_factory_kpis()
+
+elif page == "Savings & Performance":
+
+    savings_module.render_savings_module()
 
 # ------------------------------------------------------------
 # 10. Footer
