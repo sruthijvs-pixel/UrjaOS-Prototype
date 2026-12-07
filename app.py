@@ -379,8 +379,8 @@ if page == "Plant Control Tower":
     c1, c2, c3, c4 = st.columns(4)
 
     c1.metric(
-        "Plant Energy",
-        f"{total_energy:,.0f} kWh"
+    "Plant Energy (kWh)",
+    f"{total_energy:,.0f}"
     )
 
     c2.metric(
@@ -505,6 +505,238 @@ if page == "Plant Control Tower":
             use_container_width=True,
             hide_index=True
         )
+            # =====================================================
+    # URJAOS UNIFIED FACTORY PERFORMANCE SNAPSHOT
+    # =====================================================
+
+    st.divider()
+
+    st.subheader("Unified Factory Performance Snapshot")
+
+    st.caption(
+        "Latest results available from the other UrjaOS modules "
+        "in the current application session."
+    )
+
+    # Retrieve results from other modules
+    savings_result = st.session_state.get(
+        "urjaos_savings_results"
+    )
+
+    carbon_result = st.session_state.get(
+        "urjaos_carbon_passport_result"
+    )
+
+    optimizer_result = st.session_state.get(
+        "urjaos_optimizer_result_v2"
+    )
+
+    action_log = st.session_state.get(
+        "urjaos_action_log",
+        []
+    )
+
+    # -----------------------------------------------------
+    # 1. SAVINGS AND EFFICIENCY
+    # -----------------------------------------------------
+
+    st.markdown("### 1. Energy and Financial Performance")
+
+    if savings_result:
+
+        s1, s2, s3, s4 = st.columns(4)
+
+        s1.metric(
+            "Energy savings (kWh)",
+            f"{savings_result['Energy savings kWh']:,.0f}"
+        )
+
+        s2.metric(
+            "SEC improvement",
+            f"{savings_result['SEC improvement percentage']:.2f}%"
+        )
+
+        s3.metric(
+            "Electricity cost impact",
+            f"₹{savings_result['Electricity cost impact INR']:,.0f}"
+        )
+
+        s4.metric(
+            "Estimated payback",
+            (
+                f"{savings_result['Payback months']:.2f} months"
+                if savings_result["Payback months"] is not None
+                else "N/A"
+            )
+        )
+
+        st.caption(
+            "Comparison data basis: "
+            + savings_result["Data basis"]
+        )
+
+    else:
+
+        st.info(
+            "No savings comparison is available yet. "
+            "Generate a result in Savings & Performance."
+        )
+
+    # -----------------------------------------------------
+    # 2. CARBON PERFORMANCE
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.markdown("### 2. Carbon Performance")
+
+    if carbon_result:
+
+        carbon_summary = carbon_result["summary"]
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric(
+            "Scope 1 emissions",
+            f"{carbon_summary['Scope 1 emissions (tCO2e)']:,.3f} tCO2e"
+        )
+
+        c2.metric(
+            "Scope 2 emissions",
+            f"{carbon_summary['Scope 2 emissions (tCO2e)']:,.3f} tCO2e"
+        )
+
+        c3.metric(
+            "Total emissions",
+            f"{carbon_summary['Total emissions (tCO2e)']:,.3f} tCO2e"
+        )
+
+        st.caption(
+            "Carbon data basis: "
+            + carbon_summary["Data basis"]
+        )
+
+        st.caption(
+            "Carbon intensity: "
+            + (
+                f"{carbon_summary['Carbon intensity "
+                "(kgCO2e per production unit)']:.4f} "
+                f"kgCO2e/{carbon_summary['Production unit']}"
+            )
+        )
+
+    else:
+
+        st.info(
+            "No Carbon Passport result is available yet. "
+            "Generate a report in Carbon Passport."
+        )
+
+    # -----------------------------------------------------
+    # 3. PRODUCTION OPTIMISATION
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.markdown("### 3. Production Optimisation")
+
+    if optimizer_result:
+
+        o1, o2, o3 = st.columns(3)
+
+        o1.metric(
+            "Estimated tariff saving",
+            f"₹{optimizer_result['saving']:,.2f}"
+        )
+
+        o2.metric(
+            "Recommended peak demand",
+            f"{optimizer_result['opt_peak']:,.1f} kW"
+        )
+
+        o3.metric(
+            "Batch energy",
+            f"{optimizer_result['total_energy']:,.1f} kWh"
+        )
+
+        st.caption(
+            "Planning data basis: "
+            + optimizer_result["data_basis"]
+        )
+
+        st.caption(
+            "Tariff savings arise from production rescheduling. "
+            "They do not represent a reduction in batch electricity consumption."
+        )
+
+    else:
+
+        st.info(
+            "No production optimisation result is available yet. "
+            "Generate a schedule in Production Optimiser."
+        )
+
+    # -----------------------------------------------------
+    # 4. SUPERVISOR ACTIONS
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.markdown("### 4. Supervisor Action Status")
+
+    if action_log:
+
+        latest_action = action_log[-1]
+
+        a1, a2, a3 = st.columns(3)
+
+        a1.metric(
+            "Total recorded decisions",
+            f"{len(action_log)}"
+        )
+
+        a2.metric(
+            "Latest decision",
+            latest_action["Decision"]
+        )
+
+        a3.metric(
+            "Last supervisor",
+            latest_action["Supervisor"]
+        )
+
+        st.caption(
+            "Latest decision timestamp: "
+            + latest_action["Decision timestamp"]
+        )
+
+    else:
+
+        st.info(
+            "No supervisor decisions have been recorded in this session."
+        )
+
+    # -----------------------------------------------------
+    # 5. DATA SCOPE AND TRANSPARENCY
+    # -----------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Data Scope and Interpretation")
+
+    st.warning(
+        "The Plant Energy Overview above uses measured HIPE reference "
+        "data from a German power-electronics factory. The factory "
+        "performance snapshots below use separate results from the "
+        "UrjaOS modules. Do not combine these figures to calculate "
+        "a single factory SEC or carbon footprint."
+    )
+
+    st.caption(
+        "Cross-module results are session-based. Refreshing or restarting "
+        "the application may clear them. Persistent integrated reporting "
+        "will require a shared database and common factory record."
+    )
 
 # ------------------------------------------------------------
 # 8. PAGE 2 - MACHINE DIAGNOSTICS
