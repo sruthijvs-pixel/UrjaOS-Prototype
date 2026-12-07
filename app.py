@@ -590,7 +590,7 @@ if page == "Plant Control Tower":
 
     st.markdown("### 2. Carbon Performance")
 
-    if carbon_result:
+        if carbon_result:
 
         carbon_summary = carbon_result["summary"]
 
@@ -613,20 +613,18 @@ if page == "Plant Control Tower":
 
         st.caption(
             "Carbon data basis: "
-            + carbon_summary["Data basis"]
+            + str(carbon_summary["Data basis"])
         )
 
-        st.caption(
-            "Carbon intensity: ",
-                          intensity_value = carbon_summary[
+        intensity_value = carbon_summary[
             "Carbon intensity (kgCO2e per production unit)"
         ]
 
         production_unit = carbon_summary["Production unit"]
 
         st.caption(
-            f"Carbon intensity: {intensity_value:.4f} kgCO2e/{production_unit}"
-        )
+            f"Carbon intensity: {intensity_value:,.4f} "
+            f"kgCO2e/{production_unit}"
         )
 
     else:
@@ -635,7 +633,6 @@ if page == "Plant Control Tower":
             "No Carbon Passport result is available yet. "
             "Generate a report in Carbon Passport."
         )
-
     # -----------------------------------------------------
     # 3. PRODUCTION OPTIMISATION
     # -----------------------------------------------------
