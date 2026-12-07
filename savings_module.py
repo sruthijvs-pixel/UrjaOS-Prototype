@@ -188,7 +188,11 @@ def render_savings_module():
 
         emission_source = st.text_input(
             "Emission factor source / version",
-            placeholder="Enter source and version"
+            placeholder="Enter source, version or illustrative assumption",
+            help=(
+                "For simulated demonstrations, explicitly state that "
+                "the factor is an illustrative assumption and not "
+                "source-verified."
         )
 
         # ----------------------------------------------------
@@ -237,12 +241,19 @@ def render_savings_module():
             )
 
         elif not same_basis:
-            st.error(
-                "Please confirm that both comparison periods "
-                "have comparable production and energy boundaries."
+           st.error(
+               "Please confirm that both comparison periods "
+               "have comparable production and energy boundaries."
             )
 
-        else:
+        elif emission_factor > 0 and not emission_source.strip():
+          st.error(
+                "Please enter the emission-factor source. "
+                "For a simulated demonstration, label it as "
+               "'Illustrative test assumption — not source-verified'."
+    )
+
+else:
 
             # SEC based on good production
             baseline_sec = (
@@ -307,6 +318,7 @@ def render_savings_module():
                 "Factory": factory_name,
                 "Industry": industry,
                 "Process": process,
+                "Production unit": output_unit,
                 "Reporting period": reporting_period,
                 "Period ending date": str(period_end_date),
                 "Production unit": output_unit,
@@ -374,27 +386,29 @@ def render_savings_module():
                 "and have not been independently verified."
             )
 
-        c1, c2, c3, c4 = st.columns(4)
+        sec_unit = results["Production unit"]
 
-        c1.metric(
-            "Baseline SEC",
-            f"{results['Baseline SEC']:.3f}"
-        )
+c1, c2, c3, c4 = st.columns(4)
 
-        c2.metric(
-            "Optimised SEC",
-            f"{results['Optimised SEC']:.3f}"
-        )
+c1.metric(
+    f"Baseline SEC (kWh/{sec_unit})",
+    f"{results['Baseline SEC']:,.2f}"
+)
 
-        c3.metric(
-            "SEC improvement",
-            f"{results['SEC improvement percentage']:.2f}%"
-        )
+c2.metric(
+    f"Optimised SEC (kWh/{sec_unit})",
+    f"{results['Optimised SEC']:,.2f}"
+)
 
-        c4.metric(
-            "Energy savings",
-            f"{results['Energy savings kWh']:,.0f} kWh"
-        )
+c3.metric(
+    "SEC improvement",
+    f"{results['SEC improvement percentage']:.2f}%"
+)
+
+c4.metric(
+    "Energy savings (kWh)",
+    f"{results['Energy savings kWh']:,.0f}"
+)
 
         st.subheader("6. Financial Impact")
 
