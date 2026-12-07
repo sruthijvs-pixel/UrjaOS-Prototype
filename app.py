@@ -169,21 +169,39 @@ page = st.sidebar.radio(
     ]
 )
 
-min_date = pd.to_datetime(df["local_date"].min()).date()
-max_date = pd.to_datetime(df["local_date"].max()).date()
+min_date = pd.to_datetime(
+    df["local_date"].min()
+).date()
 
-date_range = st.sidebar.date_input(
-    "Select date range",
-    value=(min_date, max_date),
-    min_value=min_date,
-    max_value=max_date
-)
+max_date = pd.to_datetime(
+    df["local_date"].max()
+).date()
 
-if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
-    start_date, end_date = date_range
+HIPE_PAGES = [
+    "Plant Control Tower",
+    "Machine Diagnostics",
+    "Data Quality & Scope"
+]
+
+if page in HIPE_PAGES:
+
+    date_range = st.sidebar.date_input(
+        "Select HIPE reference date range",
+        value=(min_date, max_date),
+        min_value=min_date,
+        max_value=max_date
+    )
+
+    if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
+        start_date, end_date = date_range
+    else:
+        start_date = date_range
+        end_date = date_range
+
 else:
-    start_date = date_range
-    end_date = date_range
+
+    start_date = min_date
+    end_date = max_date
 
 if start_date > end_date:
     st.error("Start date must be before end date.")
