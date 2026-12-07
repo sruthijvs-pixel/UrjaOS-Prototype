@@ -254,7 +254,7 @@ def render_savings_module():
                "'Illustrative test assumption — not source-verified'."
     )
 
-else:
+        else:
 
             # SEC based on good production
             baseline_sec = (
