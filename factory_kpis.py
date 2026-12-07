@@ -171,7 +171,7 @@ def render_factory_kpis():
             placeholder="Enter factory name"
         )
 
-        c1, c2 = st.columns(2)
+                c1, c2 = st.columns(2)
 
         with c1:
             process = st.selectbox(
@@ -185,23 +185,22 @@ def render_factory_kpis():
             )
 
         with c2:
-          reporting_period = st.selectbox(
-    "Reporting period",
-    [
-        "Daily",
-        "Weekly",
-        "Monthly",
-        "Quarterly (3 months)",
-        "Half-yearly (6 months)",
-        "Annual"
-    ],
-    index=2
-)
+            reporting_period = st.selectbox(
+                "Reporting period",
+                [
+                    "Daily",
+                    "Weekly",
+                    "Monthly",
+                    "Quarterly (3 months)",
+                    "Half-yearly (6 months)",
+                    "Annual"
+                ],
+                index=2
+            )
 
-period_end_date = st.date_input(
-    "Period ending date"
-)
-
+            period_end_date = st.date_input(
+                "Period ending date"
+            )
 
             data_basis = st.selectbox(
                 "Nature of data",
