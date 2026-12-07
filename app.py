@@ -8,6 +8,7 @@ from pathlib import Path
 import factory_kpis
 import savings_module
 import optimizer_module
+import action_centre
 
 st.set_page_config(
     page_title="UrjaOS | Energy Intelligence",
@@ -167,7 +168,8 @@ page = st.sidebar.radio(
         "Data Quality & Scope",
         "Factory Configuration & KPIs",
         "Savings & Performance",
-        "Production Optimiser"
+        "Production Optimiser",
+        "Supervisor Action Centre"
     ]
 )
 
@@ -634,6 +636,10 @@ elif page == "Savings & Performance":
 elif page == "Production Optimiser":
 
     optimizer_module.render_optimizer_module()
+    
+elif page == "Supervisor Action Centre":
+
+    action_centre.render_action_centre()
 
 # ------------------------------------------------------------
 # 10. Footer
