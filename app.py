@@ -9,6 +9,7 @@ import factory_kpis
 import savings_module
 import optimizer_module
 import action_centre
+import carbon_passport
 
 st.set_page_config(
     page_title="UrjaOS | Energy Intelligence",
@@ -169,7 +170,8 @@ page = st.sidebar.radio(
         "Factory Configuration & KPIs",
         "Savings & Performance",
         "Production Optimiser",
-        "Supervisor Action Centre"
+        "Supervisor Action Centre",
+        "Carbon Passport"
     ]
 )
 
@@ -640,6 +642,9 @@ elif page == "Production Optimiser":
 elif page == "Supervisor Action Centre":
 
     action_centre.render_action_centre()
+elif page == "Carbon Passport":
+
+    carbon_passport.render_carbon_passport()
 
 # ------------------------------------------------------------
 # 10. Footer
