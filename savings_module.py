@@ -388,27 +388,29 @@ else:
 
         sec_unit = results["Production unit"]
 
-c1, c2, c3, c4 = st.columns(4)
+                sec_unit = results["Production unit"]
 
-c1.metric(
-    f"Baseline SEC (kWh/{sec_unit})",
-    f"{results['Baseline SEC']:,.2f}"
-)
+        c1, c2, c3, c4 = st.columns(4)
 
-c2.metric(
-    f"Optimised SEC (kWh/{sec_unit})",
-    f"{results['Optimised SEC']:,.2f}"
-)
+        c1.metric(
+            f"Baseline SEC (kWh/{sec_unit})",
+            f"{results['Baseline SEC']:,.2f}"
+        )
 
-c3.metric(
-    "SEC improvement",
-    f"{results['SEC improvement percentage']:.2f}%"
-)
+        c2.metric(
+            f"Optimised SEC (kWh/{sec_unit})",
+            f"{results['Optimised SEC']:,.2f}"
+        )
 
-c4.metric(
-    "Energy savings (kWh)",
-    f"{results['Energy savings kWh']:,.0f}"
-)
+        c3.metric(
+            "SEC improvement",
+            f"{results['SEC improvement percentage']:.2f}%"
+        )
+
+        c4.metric(
+            "Energy savings (kWh)",
+            f"{results['Energy savings kWh']:,.0f}"
+        )
 
         st.subheader("6. Financial Impact")
 
