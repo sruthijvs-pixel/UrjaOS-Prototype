@@ -617,7 +617,7 @@ if page == "Plant Control Tower":
         )
 
         st.caption(
-            "Carbon intensity: "
+            "Carbon intensity: ",
                           intensity_value = carbon_summary[
             "Carbon intensity (kgCO2e per production unit)"
         ]
