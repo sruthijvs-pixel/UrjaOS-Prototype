@@ -194,6 +194,7 @@ def render_savings_module():
                 "the factor is an illustrative assumption and not "
                 "source-verified."
         )
+        )
 
         # ----------------------------------------------------
         # 5. DATA VALIDATION
