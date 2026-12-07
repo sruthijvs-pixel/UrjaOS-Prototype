@@ -389,7 +389,6 @@ def render_savings_module():
 
         sec_unit = results["Production unit"]
 
-                sec_unit = results["Production unit"]
 
         c1, c2, c3, c4 = st.columns(4)
 
