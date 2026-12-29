@@ -404,7 +404,7 @@ def load_hipe():
 
 
 def hipe_page():
-    head("Real meter check", "The same idle rule, tested on real machines: three months of meter data from a German electronics factory.")
+    head("Real meter check", "A simple idle check on real machines, using three months of meter data from a German electronics factory.")
     try:
         d = load_hipe()
     except Exception as e:

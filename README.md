@@ -16,7 +16,7 @@ Detect, diagnose, recommend, act, verify, report. Accepting a fix in the Action 
 | Action Centre | Accept or reject fixes, with a saved history |
 | Savings & Performance | Checks savings against a production-adjusted baseline |
 | Carbon Passport | Scope 1 and 2 carbon per part, as PDF and JSON |
-| Real meter check | The idle rule on real HIPE machine data |
+| Real meter check | A simple idle check on real HIPE machine data |
 | Use your own numbers | KPI, savings and carbon calculators for any factory |
 
 ## Run it
