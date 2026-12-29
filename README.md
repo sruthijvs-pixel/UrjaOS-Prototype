@@ -1,43 +1,48 @@
-# UrjaOS - Streamlit Prototype
+# UrjaOS prototype
 
-## Contents
+UrjaOS turns machine energy data into decisions, verified savings and carbon proof for small manufacturers.
 
-- app.py: Streamlit application
-- requirements.txt: required Python packages
-- data/processed/: validated HIPE reference dataset
+Live app: https://urjaos-energy.streamlit.app
 
-## Run locally
+## The loop
 
-1. Extract the ZIP file.
-2. Open a terminal in the project folder.
-3. Install dependencies:
+Detect, diagnose, recommend, act, verify, report. Accepting a fix in the Action Centre changes the savings and the Carbon Passport.
 
-   pip install -r requirements.txt
+| Page | What it does |
+| --- | --- |
+| Plant Control Tower | Energy per tonne, cost per part, carbon and machine status |
+| Machine Intelligence | Rule-based alerts with evidence and yearly cost |
+| Smart Optimiser | Cheapest batch schedule within delivery and power limits |
+| Action Centre | Accept or reject fixes, with a saved history |
+| Savings & Performance | Checks savings against a production-adjusted baseline |
+| Carbon Passport | Scope 1 and 2 carbon per part, as PDF and JSON |
+| Real meter check | The idle rule on real HIPE machine data |
+| Use your own numbers | KPI, savings and carbon calculators for any factory |
 
-4. Launch the application:
+## Run it
 
-   streamlit run app.py
+```
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-## Application sections
+## Files
 
-1. Plant Control Tower
-2. Machine Diagnostics
-3. Data Quality & Scope
+- `app.py`: pages and navigation
+- `factory_model.py`: demo factory, alert rules, savings check
+- `store.py`: decision history (SQLite)
+- `ui.py`, `reports.py`: look and PDF reports
+- `optimizer_module.py`: schedule search
+- `factory_kpis.py`, `savings_module.py`, `carbon_passport.py`: calculators
+- `action_centre.py`: earlier version, no longer used
 
-## Data scope
+## Real and simulated data
 
-The included HIPE data is measured reference data from a
-German power-electronics factory. It is not actual data
-from an Indian forging factory.
+- The forging factory, its output and the effect of each fix are **simulated**.
+- HIPE is **real** meter data from a German electronics factory (Karlsruhe Institute of Technology, 2017, CC BY 4.0). It is not Indian forging data.
+- The grid factor of 0.710 t CO2/MWh is from CEA version 21. Version 22 is out; change the value in Data and settings.
 
-The simulated forging-factory dataset will be added
-as a separate data context in a later prototype phase.
+## Limits
 
-## Important calculations
-
-- Plant electricity: MainTerminal meter only
-- Interval energy: average kW x 0.25 hours
-- PickAndPlaceUnit: exact -0.01 kW offset adjusted only
-  in the analytical copy
-- Other negative readings retained
-- Missing records remain null
+- Decision history is stored on the app server and is cleared when Streamlit restarts the app. Download the CSV to keep it.
+- There is no login. UrjaOS gives advice and does not control machines.
