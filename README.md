@@ -41,6 +41,7 @@ streamlit run app.py
 | `reports_29th_Dec.py` | PDF reports |
 | `store_29th_Dec.py` | Decision history (SQLite) |
 | `logo_29th_Dec.svg` | Logo |
+| `test_calculations_29th_Dec.py` | Re-checks the headline numbers. Run `python test_calculations_29th_Dec.py` |
 
 **Also part of the new version.** These need fixed names, so they are not renamed.
 
@@ -74,5 +75,5 @@ streamlit run app.py
 
 ## Limits
 
-- Decision history is stored on the app server and is cleared when Streamlit restarts the app. Download the CSV to keep it.
+- Decisions and settings are kept after a refresh. They are stored on the app server and are cleared when Streamlit restarts the app. Download the CSV to keep it.
 - There is no login. UrjaOS gives advice and does not control machines.

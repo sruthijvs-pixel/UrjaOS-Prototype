@@ -1,4 +1,5 @@
 """Small SQLite store for supervisor decisions, one workspace per visitor."""
+import json
 import sqlite3
 import tempfile
 from contextlib import closing
@@ -16,6 +17,7 @@ def _con():
     c.execute("""CREATE TABLE IF NOT EXISTS decisions(
         id INTEGER PRIMARY KEY AUTOINCREMENT, ws TEXT, at TEXT,
         action TEXT, decision TEXT, supervisor TEXT, note TEXT)""")
+    c.execute("CREATE TABLE IF NOT EXISTS settings(ws TEXT PRIMARY KEY, data TEXT)")
     return c
 
 
@@ -40,3 +42,15 @@ def latest(ws):
 def reset(ws):
     with closing(_con()) as c, c:
         c.execute("DELETE FROM decisions WHERE ws=?", (ws,))
+        c.execute("DELETE FROM settings WHERE ws=?", (ws,))
+
+
+def save_settings(ws, cfg):
+    with closing(_con()) as c, c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (ws, json.dumps(cfg)))
+
+
+def load_settings(ws):
+    with closing(_con()) as c:
+        row = c.execute("SELECT data FROM settings WHERE ws=?", (ws,)).fetchone()
+    return json.loads(row[0]) if row else {}

@@ -7,7 +7,7 @@ energy consumption (SEC) is an outcome of the model and not an input.
 import numpy as np
 import pandas as pd
 
-MODEL_VERSION = "2026-12-29.3"  # change this whenever the simulation changes
+MODEL_VERSION = "2026-12-29.4"  # change this whenever the simulation changes
 BASE_START = pd.Timestamp("2026-09-01")
 BASE_DAYS, AFTER_DAYS = 60, 30
 AFTER_START = BASE_START + pd.Timedelta(days=BASE_DAYS)
@@ -354,3 +354,27 @@ def classify(x):
     """Off, idle or running from power alone: 5% and 30% of each machine's high load."""
     high = x.groupby("machine").kw.transform(lambda s: s.quantile(.99))
     return np.select([x.kw < .05 * high, x.kw < .30 * high], ["Off", "Idle"], "Running")
+
+
+def read_times(s):
+    """Read dates safely: year-first as written, otherwise day/month/year as used in India.
+
+    Falls back to month/day/year only when that reads more rows. Returns times and the format used.
+    """
+    t = s.astype(str).str.strip()
+    iso = t.str.match(r"^\d{4}[-/]")
+    if iso.mean() > .5:
+        return pd.to_datetime(t, errors="coerce", format="mixed"), "year-month-day"
+    dmy = pd.to_datetime(t, errors="coerce", format="mixed", dayfirst=True)
+    mdy = pd.to_datetime(t, errors="coerce", format="mixed", dayfirst=False)
+    # pandas quietly swaps day and month when one is impossible, so test the text itself
+    first = pd.to_numeric(t.str.extract(r"^(\d{1,2})[-/.]")[0], errors="coerce")
+    second = pd.to_numeric(t.str.extract(r"^\d{1,2}[-/.](\d{1,2})[-/.]")[0], errors="coerce")
+    if (second > 12).any() and not (first > 12).any():
+        return mdy, "month/day/year"
+    return dmy, "day/month/year"
+
+
+def read_numbers(s):
+    """Numbers as typed in spreadsheets, such as 1,234.5"""
+    return pd.to_numeric(s.astype(str).str.replace(",", "", regex=False).str.strip(), errors="coerce")

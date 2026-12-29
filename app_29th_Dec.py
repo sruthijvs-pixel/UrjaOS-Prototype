@@ -29,9 +29,10 @@ HIPE = Path(__file__).parent / "data" / "processed" / "HIPE_3Month_Machine_Energ
 if "ws" not in st.session_state:
     st.session_state["ws"] = st.query_params.get("ws") or uuid.uuid4().hex[:10]
 WS = st.session_state["ws"]
-cfg = st.session_state.setdefault("cfg", dict(fm.DEFAULTS))
-for _k, _v in fm.DEFAULTS.items():
-    cfg.setdefault(_k, _v)
+if "cfg" not in st.session_state:
+    saved = store.load_settings(WS)
+    st.session_state["cfg"] = {k: saved.get(k, v) for k, v in fm.DEFAULTS.items()}
+cfg = st.session_state["cfg"]
 
 
 @st.cache_data(show_spinner="Building the demo factory...", max_entries=16)
@@ -530,6 +531,7 @@ def rollout_page():
     cfg["kit"] = c[0].number_input("Metering kit (₹)", 50000, 1000000, int(cfg["kit"]), 10000)
     cfg["install"] = c[1].number_input("Installation (₹)", 0, 500000, int(cfg["install"]), 5000)
     cfg["sub"] = sub = c[2].number_input("Subscription (₹ per month)", 0, 50000, int(cfg["sub"]), 500)
+    store.save_settings(WS, cfg)
     iv = invest()
     up, save, net, pay = iv["up"], iv["save"], iv["net"], iv["pay"]
     cards([("Paid on day one", lakh(up), "Kit and installation", ""),
@@ -610,7 +612,8 @@ def how_page():
 
 def upload_tab():
     st.subheader("Upload a meter file")
-    st.write("Use a CSV with three columns: **timestamp**, **machine** and **kwh** (energy used in each interval).")
+    st.write("Use a CSV with three columns: **timestamp**, **machine** and **kwh** (energy used in each interval). "
+             "Dates like 01/09/2026 are read as 1 September.")
     w = DF[(DF.period == "Baseline") & (DF.date < fm.BASE_START + pd.Timedelta(days=14))]
     sample = w[["ts", "machine", "kwh"]].rename(columns={"ts": "timestamp"}).round(3).to_csv(index=False)
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
@@ -619,18 +622,19 @@ def upload_tab():
     if up is None:
         return
     try:
-        x = pd.read_csv(up)
+        x = pd.read_csv(up, sep=None, engine="python", encoding="utf-8-sig", dtype=str)
         x.columns = [str(k).strip().lower() for k in x.columns]
         miss = {"timestamp", "machine", "kwh"} - set(x.columns)
         if miss:
             st.error(f"Missing column: {', '.join(sorted(miss))}.")
             return
-        x["ts"] = pd.to_datetime(x.timestamp, errors="coerce")
-        x["kwh"] = pd.to_numeric(x.kwh, errors="coerce")
+        x["ts"], style = fm.read_times(x.timestamp)
+        x["kwh"] = fm.read_numbers(x.kwh)
         n = len(x)
         x = x.dropna(subset=["ts", "machine", "kwh"])
         x = x[x.kwh >= 0].sort_values("ts")
-        x["machine"] = x.machine.astype(str)
+        x["machine"] = x.machine.astype(str).str.strip()
+        x = x.drop_duplicates(["ts", "machine"])
         step = x.groupby("machine").ts.diff().dt.total_seconds().median() / 3600
         if x.empty or not step > 0:
             st.error("No usable rows found. Check the dates and numbers.")
@@ -659,8 +663,8 @@ def upload_tab():
     have = int(span["nunique"].sum())
     st.markdown("**Data quality**")
     cards([("Coverage", f"{min(1, have / want):.1%}", f"{have:,} of {want:,} readings expected", ""), ("Missing readings", f"{max(0, want - have):,}", "Left empty, not estimated", ""),
-           ("Rows not used", f"{n - len(x):,}", "Blank, unreadable or below zero", ""), ("Last reading", f"{x.ts.max():%d %b %Y}", f"{x.ts.max():%H:%M}, every {step * 60:.0f} minutes", "")])
-    st.caption(f"{len(x):,} of {n:,} rows used. Idle means power between 5% and 30% of a machine's own high load, so check it on the floor before acting. The file is not saved.")
+           ("Rows not used", f"{n - len(x):,}", "Blank, unreadable, repeated or below zero", ""), ("Last reading", f"{x.ts.max():%d %b %Y}", f"{x.ts.max():%H:%M}, every {step * 60:.0f} minutes", "")])
+    st.caption(f"{len(x):,} of {n:,} rows used. Dates were read as {style}. Idle means power between 5% and 30% of a machine's own high load, so check it on the floor before acting. The file is not saved.")
 
 
 @st.cache_data(show_spinner="Loading real meter data...")
@@ -754,7 +758,7 @@ def about_page():
         f'<tr><td>{a}</td><td><span class="u-tag {kind[b]}">{b}</span></td><td>{c}</td><td>{d}</td></tr>' for a, b, c, d in rows) + "</table></div>")
     st.write("If you change a setting below, the app uses your value and not the source shown here. UrjaOS gives advice only. It does not control machines.")
     st.subheader("Change the settings")
-    with st.form("cfg"):
+    with st.form("settings_form"):
         c = st.columns(3)
         new = {"base_rate": c[0].number_input("Power price (₹/kWh)", 1.0, 20.0, cfg["base_rate"], .25),
                "peak_pct": c[1].number_input("Peak-hour extra (%)", 0.0, 100.0, cfg["peak_pct"], 5.0),
@@ -764,6 +768,7 @@ def about_page():
                "diesel_factor": c[2].number_input("Diesel factor (kg CO₂e/litre)", .5, 5.0, cfg["diesel_factor"], .01)}
         if st.form_submit_button("Save settings", type="primary"):
             cfg.update(new)
+            store.save_settings(WS, cfg)
             st.rerun()
 
 
@@ -795,5 +800,7 @@ with st.sidebar:
         st.session_state["cfg"] = dict(fm.DEFAULTS)
         st.rerun()
 st.query_params["ws"] = WS
+if accepted or decisions or cfg != fm.DEFAULTS:
+    st.sidebar.caption("Your decisions and settings are saved in this page's link.")
 nav.run()
 st.caption("Demo factory data is simulated. Real meter data: HIPE, KIT, CC BY 4.0.")
