@@ -168,7 +168,7 @@ def machine_page():
     for _, a in AL.iterrows():
         with st.container(border=True):
             c1, c2, c3 = st.columns([5, 2, 2], vertical_alignment="center")
-            tag = {"Critical": "c", "High": "r", "Medium": "a", "Low": "g"}[a.severity]
+            tag = {"Critical": "c", "High": "h", "Medium": "a", "Low": "g"}[a.severity]
             with c1:
                 show(f'<span class="u-tag {tag}">{a.severity}</span> <b>{esc(a.machine)}: {esc(a.alert)}</b>'
                      f'<div class="u-ev"><span>Observed <b>{esc(a.observed)}</b></span><span>Target <b>{esc(a.target)}</b></span>'

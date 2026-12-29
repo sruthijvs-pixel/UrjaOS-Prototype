@@ -36,7 +36,7 @@ CSS = """
 .u-loop .done{background:#D6EFDD;color:#0F5A33}.u-loop .now{background:#1B7A43;color:#fff;font-weight:700}
 .u-m{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .u-tag{font-size:.78rem;font-weight:700;border-radius:6px;padding:2px 8px;white-space:nowrap}
-.u-tag.c{background:#12382A;color:#fff}.u-tag.r{background:#CBE58F;color:#2F4A0A}.u-tag.a{background:#F0F4C9;color:#565E08}.u-tag.g{background:#D6EFDD;color:#0F5A33}
+.u-tag.c{background:#C62828;color:#fff}.u-tag.h{background:#F59331;color:#3B1D00}.u-tag.r{background:#CBE58F;color:#2F4A0A}.u-tag.a{background:#F0F4C9;color:#565E08}.u-tag.g{background:#D6EFDD;color:#0F5A33}
 .u-table{overflow-x:auto;margin:.3rem 0 .8rem}.u-table table{width:100%;border-collapse:collapse;background:#fff}
 .u-table th,.u-table td{border:1px solid #D5E3D0;padding:9px 14px;text-align:left;font-variant-numeric:tabular-nums}.u-table th{background:#EDF5E9}
 .u-flow{display:flex;gap:18px;flex-wrap:wrap;margin:.4rem 0 .8rem}
