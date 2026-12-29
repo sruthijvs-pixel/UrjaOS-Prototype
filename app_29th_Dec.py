@@ -16,7 +16,7 @@ import reports_29th_Dec as reports
 import savings_module
 import store_29th_Dec as store
 import ui_29th_Dec as ui
-from ui_29th_Dec import GREY, NAVY, ORANGE, RUST, TEAL, cards, esc, fig, head, hero, lakh, plot, show
+from ui_29th_Dec import FOREST, GREEN, GREY, LIME, cards, esc, fig, head, hero, lakh, plot, show
 
 st.set_page_config(page_title="UrjaOS | Factory energy intelligence", page_icon="⚡", layout="wide")
 st.markdown(ui.CSS, unsafe_allow_html=True)
@@ -109,11 +109,11 @@ def control_tower():
         st.subheader("Energy per tonne, day by day")
         x = V["daily"][V["daily"].working]
         f = fig()
-        for p, col, n in (("Baseline", RUST, "Before"), ("After", TEAL, "After the fixes" if DONE else "No action taken yet")):
+        for p, col, n in (("Baseline", LIME, "Before"), ("After", GREEN, "After the fixes" if DONE else "No action taken yet")):
             q = x[x.period == p]
             f.add_scatter(x=q.date, y=q.sec, mode="lines", line=dict(color=col, width=2.5), name=n,
                           hovertemplate="%{x|%d %b}: %{y:.0f} kWh/t<extra></extra>")
-        f.add_hline(y=fm.PLANT_TARGET, line=dict(color=NAVY, dash="dot", width=1.5),
+        f.add_hline(y=fm.PLANT_TARGET, line=dict(color=FOREST, dash="dot", width=1.5),
                     annotation_text=f"Target {fm.PLANT_TARGET}", annotation_position="bottom left")
         f.update_yaxes(title="kWh per tonne")
         plot(f, "sec")
@@ -121,10 +121,10 @@ def control_tower():
         st.subheader("Energy cost in every part")
         f = fig(barmode="group")
         names = list(parts)
-        f.add_bar(x=names, y=[base_parts[n]["inr"] for n in names], name="Before", marker_color=RUST,
+        f.add_bar(x=names, y=[base_parts[n]["inr"] for n in names], name="Before", marker_color=LIME,
                   text=[f"₹{base_parts[n]['inr']:.1f}" for n in names])
         if DONE:
-            f.add_bar(x=names, y=[parts[n]["inr"] for n in names], name="After", marker_color=TEAL,
+            f.add_bar(x=names, y=[parts[n]["inr"] for n in names], name="After", marker_color=GREEN,
                       text=[f"₹{parts[n]['inr']:.1f}" for n in names])
         f.update_traces(textposition="outside", cliponaxis=False, hovertemplate="%{x}: ₹%{y:.2f}<extra></extra>")
         f.update_yaxes(title="₹ of energy per good part", rangemode="tozero")
@@ -148,11 +148,11 @@ def control_tower():
     st.subheader("When power is used, and when it costs most")
     load = DF[(DF.period == period) & DF.working].groupby(["machine", "hour"]).kwh.sum() / x[x.working].date.nunique()
     f = fig(360)
-    for m, col in zip(fm.MACHINES, [RUST, "#F2A679", "#8E6C88", "#5B7DB1", TEAL, "#B9B1A5"]):
+    for m, col in zip(fm.MACHINES, ["#12553A", LIME, "#3FA66B", "#D3E8A6", "#1F8A7A", "#B4C4B2"]):
         f.add_bar(x=list(range(24)), y=load[m].to_numpy(), name=m, marker_color=col,
                   hovertemplate=m + ", %{x}:00: %{y:.0f} kW<extra></extra>")
     for a, b in ((5.5, 9.5), (17.5, 21.5)):
-        f.add_vrect(x0=a, x1=b, fillcolor=ORANGE, opacity=.10, line_width=0, layer="below",
+        f.add_vrect(x0=a, x1=b, fillcolor=LIME, opacity=.10, line_width=0, layer="below",
                     annotation_text="Peak price", annotation_position="top left")
     f.update_layout(barmode="stack", bargap=.15, legend=dict(y=-.18, yanchor="top"))
     f.update_xaxes(title=None, dtick=3, ticksuffix=":00")
@@ -173,7 +173,7 @@ def machine_page():
                 show(f'<span class="u-tag {tag}">{a.severity}</span> <b>{esc(a.machine)}: {esc(a.alert)}</b>'
                      f'<div class="u-ev"><span>Observed <b>{esc(a.observed)}</b></span><span>Target <b>{esc(a.target)}</b></span>'
                      f'<span>Gap <b>{esc(a.gap)}</b></span></div>'
-                     f'<div style="color:{GREY}">{esc(a.evidence)}. Rule: {esc(a.rule)}.</div>')
+                     f'<div style="color:{GREY};padding-bottom:12px">{esc(a.evidence)}. Rule: {esc(a.rule)}.</div>')
             c2.metric("Estimated yearly cost", lakh(a.inr_year))
             c3.write(f"**{decisions.get(a.action, 'Waiting for decision')}**")
     st.warning(f"Do not add these up as a promise. Some savings overlap: merging furnace batches also changes how much heating falls in peak hours. "
@@ -190,7 +190,7 @@ def machine_page():
     y["slot"] = y.ts.dt.hour + y.ts.dt.minute / 60
     g = y.pivot(index="date", columns="slot", values="z")
     f = fig(440)
-    colors = ["#EFE9E0", ORANGE, TEAL]
+    colors = ["#E6EDE2", LIME, GREEN]
     f.add_heatmap(z=g.to_numpy(), x=g.columns, y=[pd.Timestamp(i).strftime("%a %d %b") for i in g.index], zmin=0, zmax=2,
                   colorscale=[[0, colors[0]], [.33, colors[0]], [.33, colors[1]], [.66, colors[1]], [.66, colors[2]], [1, colors[2]]],
                   colorbar=dict(tickvals=[.33, 1, 1.67], ticktext=["Off", "Idle", "Running"], thickness=12, len=.5),
@@ -215,8 +215,8 @@ def machine_page():
     with c1:
         st.markdown("**Air compressor: leaks are growing**")
         f = fig(270)
-        f.add_scatter(x=d.index, y=d, mode="lines", line=dict(color=RUST, width=2.5), hovertemplate="%{x|%d %b}: %{y:.2f} kW<extra></extra>")
-        f.add_hline(y=3.5, line=dict(color=NAVY, dash="dot"), annotation_text="Service limit 3.5 kW", annotation_position="bottom left")
+        f.add_scatter(x=d.index, y=d, mode="lines", line=dict(color=LIME, width=2.5), hovertemplate="%{x|%d %b}: %{y:.2f} kW<extra></extra>")
+        f.add_hline(y=3.5, line=dict(color=FOREST, dash="dot"), annotation_text="Service limit 3.5 kW", annotation_position="bottom left")
         f.update_yaxes(title="kW with no production", range=[0, 4])
         plot(f, "leak")
         st.write(f"Rising by {month:.2f} kW a month. " + (f"At this rate it passes the limit in {hit:%B %Y}." if hit is not None else "It is not close to the limit.")
@@ -224,7 +224,7 @@ def machine_page():
     with c2:
         st.markdown("**Furnace 1: heating rate is steady**")
         f = fig(270)
-        f.add_scatter(x=rate.index, y=rate, mode="lines", line=dict(color=TEAL, width=2.5), hovertemplate="%{x|%d %b}: %{y:.0f} kWh/t<extra></extra>")
+        f.add_scatter(x=rate.index, y=rate, mode="lines", line=dict(color=GREEN, width=2.5), hovertemplate="%{x|%d %b}: %{y:.0f} kWh/t<extra></extra>")
         f.update_yaxes(title="kWh per tonne while heating", range=[300, 480])
         plot(f, "wear")
         st.write(f"Average {rate.mean():.0f} kWh/t while heating. The spikes are days with many small batches, so this points to scheduling and not to a worn furnace.")
@@ -271,9 +271,9 @@ def optimiser_page():
            ("Highest power draw", f"{p1:.0f} kW", f"Was {p0:.0f} kW, limit {limit} kW", "")])
     f = fig(120 + 74 * len(jobs))
     for a, b in ((6, 10), (18, 22)):
-        f.add_vrect(x0=a, x1=b, fillcolor=ORANGE, opacity=.12, line_width=0, layer="below",
+        f.add_vrect(x0=a, x1=b, fillcolor=LIME, opacity=.12, line_width=0, layer="below",
                     annotation_text="Peak price", annotation_position="top left")
-    for col, name, colr in (("Current_start_hour", "Today", "#B9B1A5"), ("Best", "Best plan", TEAL)):
+    for col, name, colr in (("Current_start_hour", "Today", "#A7B5A6"), ("Best", "Best plan", GREEN)):
         f.add_bar(y=j2.Batch, x=j2.Duration_h, base=j2[col], orientation="h", name=name, marker_color=colr,
                   hovertemplate="%{y}: starts %{base}:00, runs %{x} h<extra>" + name + "</extra>")
     f.update_layout(barmode="group", bargap=.3, legend=dict(y=-.12, yanchor="top"))
@@ -392,8 +392,8 @@ def savings_page():
     f = fig(360)
     f.add_scatter(x=d.date, y=d.expected, name="Expected for this output", line=dict(color=GREY, dash="dot", width=2),
                   hovertemplate="%{x|%d %b}: %{y:,.0f} kWh<extra>Expected</extra>")
-    f.add_scatter(x=d.date, y=d.kwh, name="Actual", line=dict(color=TEAL, width=2.5), hovertemplate="%{x|%d %b}: %{y:,.0f} kWh<extra>Actual</extra>")
-    f.add_vline(x=fm.AFTER_START.timestamp() * 1000, line=dict(color=RUST, width=1.5), annotation_text="Fixes start", annotation_position="top right")
+    f.add_scatter(x=d.date, y=d.kwh, name="Actual", line=dict(color=GREEN, width=2.5), hovertemplate="%{x|%d %b}: %{y:,.0f} kWh<extra>Actual</extra>")
+    f.add_vline(x=fm.AFTER_START.timestamp() * 1000, line=dict(color=LIME, width=1.5), annotation_text="Fixes start", annotation_position="top right")
     f.update_yaxes(title="kWh per day", rangemode="tozero")
     plot(f, "ver")
     st.caption(f"In the 30-day check the plant used {V['actual']:,.0f} kWh against {V['expected']:,.0f} kWh expected: {V['kwh']:,.0f} ± {V['margin']:,.0f} kWh saved.")
@@ -407,7 +407,7 @@ def savings_page():
     f.add_waterfall(x=["Before", *diff.index, "After"], measure=["absolute"] + ["relative"] * len(diff) + ["total"],
                     y=[m0.sum(), *diff, 0], text=[f"{m0.sum():.0f}", *[f"{v:+.0f}" for v in diff], f"{L['after']['sec']:.0f}"],
                     textposition="outside", cliponaxis=False, connector=dict(line=dict(color=ui.LINE)),
-                    decreasing=dict(marker_color=TEAL), increasing=dict(marker_color=RUST), totals=dict(marker_color=NAVY),
+                    decreasing=dict(marker_color=GREEN), increasing=dict(marker_color=LIME), totals=dict(marker_color=FOREST),
                     hovertemplate="%{x}: %{text} kWh/t<extra></extra>")
     lo = np.floor(min(m0.sum(), m1.sum()) / 50 - 1) * 50
     f.update_yaxes(range=[lo, m0.sum() * 1.03], title="kWh per tonne (axis is cut)")
@@ -447,9 +447,9 @@ def passport_page():
     with c1:
         st.subheader("Carbon in each part")
         f = fig(300, barmode="group")
-        f.add_bar(x=parts.Part, y=parts["Before (kg CO₂e)"], name="Before", marker_color=RUST, text=parts["Before (kg CO₂e)"])
+        f.add_bar(x=parts.Part, y=parts["Before (kg CO₂e)"], name="Before", marker_color=LIME, text=parts["Before (kg CO₂e)"])
         if DONE:
-            f.add_bar(x=parts.Part, y=parts["Now (kg CO₂e)"], name="After", marker_color=TEAL, text=parts["Now (kg CO₂e)"])
+            f.add_bar(x=parts.Part, y=parts["Now (kg CO₂e)"], name="After", marker_color=GREEN, text=parts["Now (kg CO₂e)"])
         f.update_traces(texttemplate="%{text:.2f}", textposition="outside", cliponaxis=False)
         f.update_yaxes(title="kg CO₂e per good part", rangemode="tozero")
         plot(f, "co2")
@@ -500,8 +500,8 @@ def clean_page():
            ("Payback", f"{cost / s['inr']:.1f} years" if s["inr"] > 0 else "None", f"On {lakh(cost)}", "")])
     f = fig(320)
     h = s["by_hour"]
-    f.add_bar(x=h.index, y=h.kwh, name="Plant load", marker_color="#D5CEC2", hovertemplate="%{x}:00: %{y:.0f} kWh<extra>Load</extra>")
-    f.add_scatter(x=h.index, y=h.sun, name="Solar", line=dict(color=ORANGE, width=3), hovertemplate="%{x}:00: %{y:.0f} kWh<extra>Solar</extra>")
+    f.add_bar(x=h.index, y=h.kwh, name="Plant load", marker_color="#CAD7C6", hovertemplate="%{x}:00: %{y:.0f} kWh<extra>Load</extra>")
+    f.add_scatter(x=h.index, y=h.sun, name="Solar", line=dict(color=LIME, width=3), hovertemplate="%{x}:00: %{y:.0f} kWh<extra>Solar</extra>")
     f.update_xaxes(dtick=3, ticksuffix=":00")
     f.update_yaxes(title="kWh per hour, average day")
     plot(f, "solar")
@@ -541,7 +541,7 @@ def rollout_page():
     m = np.arange(0, 37)
     f = fig(320)
     y = -up + net * m
-    f.add_bar(x=m, y=y / 1e5, marker_color=np.where(y < 0, RUST, TEAL), hovertemplate="Month %{x}: ₹%{y:.1f} lakh<extra></extra>")
+    f.add_bar(x=m, y=y / 1e5, marker_color=np.where(y < 0, LIME, GREEN), hovertemplate="Month %{x}: ₹%{y:.1f} lakh<extra></extra>")
     f.update_xaxes(title="Months after installation", dtick=6)
     f.update_yaxes(title="Total money gained (₹ lakh)")
     plot(f, "cash")
@@ -574,7 +574,7 @@ def rollout_page():
 
 
 def how_page():
-    head("How it works", "From the machine to the buyer's report. Green parts are built in this prototype. Yellow parts are designed, not built.")
+    head("How it works", "From the machine to the buyer's report. Green parts are built in this prototype. Yellow-green parts are designed, not built.")
     cols = [("1. Factory floor", "Collect", [("Clip-on power meters", 0), ("Shift output and rejects", 0), ("Electricity bill and tariff", 1)]),
             ("2. Edge box", "Send", [("Reads meters every 15 minutes", 0), ("Keeps data if internet drops", 0), ("Sends over 4G", 0)]),
             ("3. UrjaOS engine", "Think", [("One 15-minute data table", 1), ("Waste and health rules", 1), ("Batch schedule search", 1), ("Savings model (regression)", 1)]),
@@ -653,7 +653,7 @@ def upload_tab():
     g = x.pivot_table(index="machine", columns="state", values="kwh", aggfunc="sum", fill_value=0)
     g = g.loc[g.sum(axis=1).sort_values().index]
     f = fig(120 + 42 * len(g), barmode="stack")
-    for k, col in (("Running", TEAL), ("Idle", ORANGE), ("Off", "#D5CEC2")):
+    for k, col in (("Running", GREEN), ("Idle", LIME), ("Off", "#CAD7C6")):
         if k in g:
             f.add_bar(y=g.index, x=g[k], name=k, orientation="h", marker_color=col, hovertemplate="%{y}: %{x:,.0f} kWh<extra>" + k + "</extra>")
     f.update_xaxes(title="kWh")
@@ -701,15 +701,15 @@ def hipe_page():
            ("Meter readings present", f"{d.observed.mean():.1%}", "15-minute intervals", "")])
     st.subheader("Energy used by each real machine")
     f = fig(420, barmode="stack")
-    f.add_bar(y=t.index, x=t.kwh - t.idle, orientation="h", name="Running or off", marker_color=TEAL, hovertemplate="%{y}: %{x:,.0f} kWh<extra></extra>")
-    f.add_bar(y=t.index, x=t.idle, orientation="h", name="On but idle", marker_color=ORANGE, hovertemplate="%{y}: %{x:,.0f} kWh idle<extra></extra>")
-    f.update_xaxes(title="kWh in three months", showgrid=True, gridcolor="#EFE8DE")
+    f.add_bar(y=t.index, x=t.kwh - t.idle, orientation="h", name="Running or off", marker_color=GREEN, hovertemplate="%{y}: %{x:,.0f} kWh<extra></extra>")
+    f.add_bar(y=t.index, x=t.idle, orientation="h", name="On but idle", marker_color=LIME, hovertemplate="%{y}: %{x:,.0f} kWh idle<extra></extra>")
+    f.update_xaxes(title="kWh in three months", showgrid=True, gridcolor="#E3EDDF")
     plot(f, "hipe")
     m = st.selectbox("See one machine's average day", list(t.index[::-1]))
     x = mach[mach.machine == m]
     x = x.assign(h=x.ts.dt.hour, day=np.where(x.ts.dt.dayofweek >= 5, "Weekend", "Weekday")).groupby(["day", "h"]).kw.mean()
     f = fig(300)
-    for k, c in (("Weekday", TEAL), ("Weekend", RUST)):
+    for k, c in (("Weekday", GREEN), ("Weekend", LIME)):
         if k in x.index.get_level_values(0):
             f.add_scatter(x=x[k].index, y=x[k].to_numpy(), name=k, line=dict(color=c, width=2.5))
     f.update_yaxes(title="Average kW", rangemode="tozero")
