@@ -29,15 +29,41 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Files
+## Files: which is new and which is old
 
-- `app.py`: pages and navigation
-- `factory_model.py`: demo factory, alert rules, savings check
-- `store.py`: decision history (SQLite)
-- `ui.py`, `reports.py`: look and PDF reports
-- `optimizer_module.py`: schedule search
-- `factory_kpis.py`, `savings_module.py`, `carbon_passport.py`: calculators
-- `action_centre.py`: earlier version, no longer used
+**New version.** Files ending in `_29th_Dec` are the latest code.
+
+| File | What it does |
+| --- | --- |
+| `app_29th_Dec.py` | All pages and navigation |
+| `factory_model_29th_Dec.py` | Demo factory, alert rules, savings check |
+| `ui_29th_Dec.py` | Colours, cards and chart style |
+| `reports_29th_Dec.py` | PDF reports |
+| `store_29th_Dec.py` | Decision history (SQLite) |
+| `logo_29th_Dec.svg` | Logo |
+
+**Also part of the new version.** These need fixed names, so they are not renamed.
+
+| File | What it does |
+| --- | --- |
+| `app.py` | Starter file that opens `app_29th_Dec.py` |
+| `requirements.txt` | Packages to install |
+| `.streamlit/config.toml` | Colour theme |
+
+**Older files, still used by the new version. Do not delete.**
+
+| File | Used for |
+| --- | --- |
+| `optimizer_module.py` | Schedule search in Smart Optimiser |
+| `factory_kpis.py`, `savings_module.py`, `carbon_passport.py` | Calculators in Use your own data |
+| `data/processed/` | Real meter data (HIPE) |
+
+**Older files, no longer used.**
+
+| File | Note |
+| --- | --- |
+| `action_centre.py` | Replaced by the Action Centre page in `app_29th_Dec.py` |
+| `HIPE_3Month_Machine_Energy_Reference_v1.csv` (main folder) | The app reads the file in `data/processed/` |
 
 ## Real and simulated data
 
