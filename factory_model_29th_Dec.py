@@ -26,7 +26,7 @@ PARTS = {"Component A": {"kg": 5.9, "share": 0.45},
          "Component B": {"kg": 9.4, "share": 0.55}}
 
 DEFAULTS = {"base_rate": 7.50, "peak_pct": 25.0, "night_pct": 5.0,
-            "grid_factor": 0.710, "invest": 370000.0,
+            "grid_factor": 0.675, "kit": 200000, "install": 50000, "sub": 10000,
             "diesel_l_month": 120.0, "diesel_factor": 2.68}
 
 ACTIONS = {
@@ -85,6 +85,11 @@ def simulate(accepted=()):
     total = BASE_DAYS + AFTER_DAYS
     tonnes_day = rng.normal(3.2, 0.32, total).clip(2.3, 4.0)
     rejects = rng.normal(0.035, 0.006, total).clip(0.015, 0.06)
+    # Same average output and rejects before and after, so the comparison is like for like
+    wd = np.array([(BASE_START + pd.Timedelta(days=i)).dayofweek != 6 for i in range(total)])
+    b, a = wd & (np.arange(total) < BASE_DAYS), wd & (np.arange(total) >= BASE_DAYS)
+    tonnes_day[a] += tonnes_day[b].mean() - tonnes_day[a].mean()
+    rejects[a] += np.average(rejects[b], weights=tonnes_day[b]) - np.average(rejects[a], weights=tonnes_day[a])
     noise = rng.normal(1, 0.03, (total, len(MACHINES), SLOTS))
     poor = np.zeros(total, bool)
     poor[[9, 23, 37, 51, 65, 79]] = True  # days with very fragmented batching
@@ -180,10 +185,21 @@ def machine_sec(df, period):
 
 def cost_per_part(s):
     """Energy is shared between parts by weight and charged to good parts only."""
-    return {n: {"kwh": s["kwh"] / (s["good"] * 1000) * p["kg"],
-                "inr": s["cost"] / (s["good"] * 1000) * p["kg"],
-                "parts": s["good"] * 1000 * p["share"] / p["kg"]}
+    return {n: {"kwh": s["kwh"] / (s["good"] * 1000) * p["kg"], "inr": s["cost"] / (s["good"] * 1000) * p["kg"]}
             for n, p in PARTS.items()}
+
+
+def plan_reason(job, start, rates):
+    """Plain-language reason for a slot, from the tariff and the batch's own window."""
+    d, e, dl = int(job.Duration_h), int(job.Earliest_start_hour), int(job.Deadline_hour)
+    cost = lambda s: sum(rates[h] for h in range(s, s + d))
+    cheapest = min(cost(s) for s in range(e, dl - d + 1))
+    peak = sum(is_peak(h) for h in range(start, start + d))
+    if cost(start) > cheapest + 1e-9:
+        return "Its cheapest slot would clash with another batch or break the power limit, so this is the best that fits"
+    if peak == 0:
+        return "Cheapest slot in its window, with no peak-price hours"
+    return f"Cheapest slot in its window; {peak} peak hour(s) cannot be avoided"
 
 
 def annual_tonnes(df):
@@ -210,18 +226,25 @@ def estimates(df, cfg):
             "A4": {"kwh": 0.0, "inr": a4}}
 
 
+def severity(inr, bill):
+    """Ranked by the yearly cost as a share of the power bill."""
+    s = inr / bill
+    return "Critical" if s >= .05 else "High" if s >= .02 else "Medium" if s >= .01 else "Low"
+
+
 def alerts(df, cfg):
     """Transparent if-then rules on baseline data. No black box."""
     b = df[df.period == "Baseline"]
     t, est, out = b.tonnes.sum(), estimates(df, cfg), []
+    bill = b.cost.sum() * 365 / BASE_DAYS
     f = b[b.machine == FURNACE]
     fsec = f.kwh.sum() / t
     if fsec > TARGET_SEC[FURNACE] * 1.10:
         dd = f.groupby("date").agg(k=("kwh", "sum"), t=("tonnes", "sum"))
         worst = (dd.k / dd.t.replace(0, np.nan)).max()
-        out.append(("High", FURNACE, "Energy per tonne above target",
-                    f"{fsec:.0f} kWh/t against a target of 430; worst day {worst:.0f}",
-                    "SEC more than 10% above target", "A1"))
+        out.append((FURNACE, "Energy per tonne above target", f"{fsec:.0f} kWh/t", f"{TARGET_SEC[FURNACE]} kWh/t",
+                    f"{fsec - TARGET_SEC[FURNACE]:.0f} kWh/t", f"The worst day reached {worst:.0f} kWh/t",
+                    "energy per tonne is more than 10% above target", "A1"))
     worst_m, share = None, 0
     for m in IDLERS:
         x = b[(b.machine == m) & (b.state != "Off")]
@@ -229,23 +252,24 @@ def alerts(df, cfg):
         if s > share:
             worst_m, share = m, s
     if share > 0.35:
-        out.append(("Medium", "Press, CNC, shot blast", "Long idle time",
-                    f"Switched on but idle for {share:.0%} of shift hours",
-                    "Idle for more than 35% of switched-on time", "A2"))
+        out.append(("Press, CNC, shot blast", "Long idle time", f"{share:.0%} of on-time", "35% or less",
+                    f"{(share - .35) * 100:.0f} points", "Switched on and drawing power, but making nothing",
+                    "idle for more than 35% of switched-on time", "A2"))
     c = b[b.machine == "Air compressor"]
     off = c[c.state == "Idle"].kwh.mean() * 4
     if off > 1.5:
-        out.append(("Medium", "Air compressor", "Power draw with no production",
-                    f"{off:.1f} kW all night and on Sundays, a sign of air leaks",
-                    "More than 1.5 kW outside shifts", "A3"))
+        out.append(("Air compressor", "Power draw with no production", f"{off:.1f} kW", "1.5 kW or less",
+                    f"{off - 1.5:.1f} kW", "Steady draw all night and on Sundays, a sign of air leaks",
+                    "more than 1.5 kW outside shifts", "A3"))
     r = f[f.state == "Running"]
     pk = r[is_peak(r.hour)].kwh.sum() / r.kwh.sum()
     if pk > 0.40:
-        out.append(("High", FURNACE, "Heating in peak-price hours",
-                    f"{pk:.0%} of furnace heating is at the +{cfg['peak_pct']:.0f}% rate",
-                    "More than 40% of heating in peak hours", "A4"))
-    a = pd.DataFrame(out, columns=["severity", "machine", "alert", "evidence", "rule", "action"])
+        out.append((FURNACE, "Heating in peak-price hours", f"{pk:.0%} of heating", "40% or less",
+                    f"{(pk - .40) * 100:.0f} points", f"This share is billed at the +{cfg['peak_pct']:.0f}% rate",
+                    "more than 40% of heating in peak hours", "A4"))
+    a = pd.DataFrame(out, columns=["machine", "alert", "observed", "target", "gap", "evidence", "rule", "action"])
     a["inr_year"] = [est[k]["inr"] for k in a.action]
+    a["severity"] = [severity(x, bill) for x in a.inr_year]
     return a.sort_values("inr_year", ascending=False).reset_index(drop=True)
 
 
@@ -267,13 +291,31 @@ def verify(df):
     base_rate = d.cost[b].sum() / d.kwh[b].sum()
     saved = a.expected.sum() - a.kwh.sum()
     inr = a.expected.sum() * base_rate - a.cost.sum()
-    yr = (d.tonnes[b].sum() / b.sum() * 365) / a.tonnes.sum()
     return {"daily": d, "r2": float(1 - (res ** 2).sum() / ss),
             "r2_work": float(1 - (rw ** 2).sum() / ssw),
-            "cv": rmse / d.kwh[b].mean(), "kwh": saved, "inr": inr,
-            "pct": saved / a.expected.sum(), "margin": 1.96 * rmse * np.sqrt(len(a)),
-            "kwh_year": saved * yr, "inr_year": inr * yr,
-            "bill_year": base_rate * d.kwh[b].sum() / b.sum() * 365}
+            "cv": rmse / d.kwh[b].mean(), "kwh": saved, "expected": a.expected.sum(), "actual": a.kwh.sum(),
+            "pct": saved / a.expected.sum(), "margin": 1.96 * rmse * np.sqrt(len(a))}
+
+
+def ledger(df, ver, cfg):
+    """The one set of yearly figures every page uses, at the baseline's yearly output.
+
+    After = baseline energy less the measured saving %, at the measured new price.
+    """
+    b, a = summary(df, "Baseline"), summary(df, "After")
+    yr = 365 / b["days"]
+    s1 = cfg["diesel_l_month"] * 12 * cfg["diesel_factor"] / 1000
+    out = {}
+    for k, kwh, rate in (("before", b["kwh"] * yr, b["rate"]), ("after", b["kwh"] * yr * (1 - ver["pct"]), a["rate"])):
+        s2 = kwh * cfg["grid_factor"] / 1000
+        out[k] = {"tonnes": b["tonnes"] * yr, "good": b["good"] * yr, "kwh": kwh, "rate": rate, "cost": kwh * rate,
+                  "sec": kwh / (b["tonnes"] * yr), "s1": s1, "s2": s2, "co2": s1 + s2,
+                  "co2_kg": (s1 + s2) / (b["good"] * yr)}
+    x, y = out["before"], out["after"]
+    out["kwh"], out["inr"], out["co2"] = x["kwh"] - y["kwh"], x["cost"] - y["cost"], x["co2"] - y["co2"]
+    out["pct"] = ver["pct"]
+    out["inr_less"], out["inr_cheaper"] = out["kwh"] * x["rate"], y["kwh"] * (x["rate"] - y["rate"])
+    return out
 
 
 def leak_trend(df, limit=3.5):

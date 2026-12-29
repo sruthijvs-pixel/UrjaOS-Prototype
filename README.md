@@ -69,7 +69,8 @@ streamlit run app.py
 
 - The forging factory, its output and the effect of each fix are **simulated**.
 - HIPE is **real** meter data from a German electronics factory (Karlsruhe Institute of Technology, 2017, CC BY 4.0). It is not Indian forging data.
-- The grid factor of 0.710 t CO2/MWh is from CEA version 21. Version 22 is out; change the value in Data and settings.
+- The grid factor is 0.675 t CO2/MWh, from the CEA CO2 Baseline Database v22.0 (FY 2025-26).
+- All pages read one yearly table (`ledger` in `factory_model_29th_Dec.py`), so energy, cost and carbon figures agree.
 
 ## Limits
 

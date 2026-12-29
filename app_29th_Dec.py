@@ -41,23 +41,19 @@ def load_factory(accepted):
 def analyse(accepted, cfg_items):
     c = dict(cfg_items)
     df = fm.price(load_factory(accepted), c)
+    ver = fm.verify(df)
     return {"df": df, "base": fm.summary(df, "Baseline"), "after": fm.summary(df, "After"),
-            "ver": fm.verify(df), "alerts": fm.alerts(df, c), "est": fm.estimates(df, c),
+            "ver": ver, "ledger": fm.ledger(df, ver, c), "alerts": fm.alerts(df, c), "est": fm.estimates(df, c),
             "tonnes_year": fm.annual_tonnes(df)}
 
 
 decisions = store.latest(WS)
 accepted = tuple(k for k in fm.ACTIONS if decisions.get(k) == "Accepted")
 R = analyse(accepted, tuple(sorted(cfg.items())))
-DF, BASE, AFTER, V, AL, EST = (R[k] for k in ("df", "base", "after", "ver", "alerts", "est"))
+DF, BASE, AFTER, V, AL, EST, L = (R[k] for k in ("df", "base", "after", "ver", "alerts", "est", "ledger"))
 DONE = bool(accepted)
-NOW = AFTER if DONE else BASE
-
-
-def carbon(s):
-    s2 = s["kwh"] * cfg["grid_factor"] / 1000
-    s1 = cfg["diesel_l_month"] * 12 / 365 * s["days"] * cfg["diesel_factor"] / 1000
-    return s1, s2
+# Every page reads these yearly figures, so the numbers always agree
+B, NOW = L["before"], L["after"] if DONE else L["before"]
 
 
 def accept(keys, who, note=""):
@@ -69,9 +65,16 @@ def next_page(key, label):
     st.page_link(P[key], label=f"Next: {label}", icon=":material/arrow_forward:")
 
 
-# Yearly result used by the planning pages: measured if fixes are accepted, else estimated
-YEAR = ({"inr": V["inr_year"], "kwh": V["kwh_year"], "basis": f"measured with {len(accepted)} of {len(fm.ACTIONS)} fixes accepted"} if DONE else
-        {"inr": sum(e["inr"] for e in EST.values()), "kwh": sum(e["kwh"] for e in EST.values()), "basis": "estimated for all 4 fixes"})
+EST_KWH, EST_INR = sum(e["kwh"] for e in EST.values()), sum(e["inr"] for e in EST.values())
+YEAR = ({"inr": L["inr"], "co2": L["co2"], "basis": f"Measured, {len(accepted)} of {len(fm.ACTIONS)} fixes accepted"} if DONE else
+        {"inr": EST_INR, "co2": EST_KWH * cfg["grid_factor"] / 1000, "basis": "Estimate for all 4 fixes, may overlap"})
+
+
+def invest():
+    """One payback rule for the whole app: upfront cost ÷ monthly saving after subscription."""
+    up, save = cfg["kit"] + cfg["install"], YEAR["inr"] / 12
+    net = save - cfg["sub"]
+    return {"up": up, "save": save, "net": net, "pay": up / net if net > 0 else None, "three": net * 36 - up}
 
 
 # ---------------------------------------------------------------- pages
@@ -79,25 +82,23 @@ def control_tower():
     head("Plant Control Tower", "Energy, cost, output and carbon for the whole factory on one screen.")
     if not DONE:
         hero("Simulated forging factory, September and October 2026",
-             f"This plant spends {lakh(V['bill_year'])} a year on power. {lakh(sum(e['inr'] for e in EST.values()))} of it looks avoidable.",
+             f"This plant spends {lakh(B['cost'])} a year on power. About {lakh(EST_INR)} of it looks avoidable.",
              f"UrjaOS found {len(AL)} problems. Accept the fixes in the Action Centre, or run the full loop now to see the verified result.")
         if st.button("Run the full loop", type="primary", icon=":material/play_arrow:"):
             accept(fm.ACTIONS, "Demo supervisor", "Accepted through the guided demo")
             st.rerun()
     else:
         hero(f"{len(accepted)} of {len(fm.ACTIONS)} actions accepted, checked over 30 days (simulated)",
-             f"Verified saving: {lakh(V['inr_year'])} a year, {V['pct']:.0%} less energy for the same output.",
+             f"Verified saving: {lakh(L['inr'])} a year, {L['pct']:.1%} less energy for the same output.",
              "The saving is measured against what this plant would have used for the same tonnes, not against last month's bill.")
-    parts, base_parts = fm.cost_per_part(NOW), fm.cost_per_part(BASE)
-    s1, s2 = carbon(NOW)
-    d = lambda new, old: f"{(new / old - 1):+.0%} vs baseline" if DONE else "Baseline"
+    parts, base_parts = fm.cost_per_part(NOW), fm.cost_per_part(B)
+    d = lambda k: f"{B[k]:,.0f} before, {NOW[k] / B[k] - 1:+.1%}" if DONE else "Before any fix"
     tone = "good" if DONE else ""
-    per_t, per_t0 = (s1 + s2) * 1000 / NOW["good"], sum(carbon(BASE)) * 1000 / BASE["good"]
     cards([
-        ("Energy per tonne", f"{NOW['sec']:.0f} kWh", d(NOW["sec"], BASE["sec"]), tone),
-        ("Average power price", f"₹{NOW['rate']:.2f}/kWh", d(NOW["rate"], BASE["rate"]), ""),
-        ("Output per month", f"{NOW['tonnes'] / NOW['days'] * 30:.0f} tonnes", f"{NOW['good'] / NOW['tonnes']:.1%} good parts", ""),
-        ("Carbon per good tonne", f"{per_t:.0f} kg CO₂e", d(per_t, per_t0), tone)])
+        ("Energy per tonne", f"{NOW['sec']:.0f} kWh", d("sec"), tone),
+        ("Power cost per year", lakh(NOW["cost"]), f"{lakh(B['cost'])} before, {NOW['cost'] / B['cost'] - 1:+.1%}" if DONE else "Before any fix", tone),
+        ("Output per year", f"{NOW['tonnes']:,.0f} tonnes", "Same before and after", ""),
+        ("Carbon per year", f"{NOW['co2']:,.0f} t CO₂e", d("co2"), tone)])
 
     c1, c2 = st.columns([3, 2], gap="large")
     with c1:
@@ -159,16 +160,21 @@ def control_tower():
 def machine_page():
     head("Machine Intelligence", "Simple, visible rules flag waste. Each alert shows its evidence and its yearly cost.", 1)
     st.subheader("Alerts, biggest cost first")
-    st.caption("Raised on the 60-day baseline. Status comes from the Action Centre.")
+    st.caption("Raised on the 60-day baseline. Severity is the yearly cost as a share of the power bill: Critical 5% or more, High 2%, Medium 1%, Low below that.")
     for _, a in AL.iterrows():
         with st.container(border=True):
             c1, c2, c3 = st.columns([5, 2, 2], vertical_alignment="center")
-            tag = {"High": "r", "Medium": "a"}[a.severity]
+            tag = {"Critical": "c", "High": "r", "Medium": "a", "Low": "g"}[a.severity]
             with c1:
                 show(f'<span class="u-tag {tag}">{a.severity}</span> <b>{esc(a.machine)}: {esc(a.alert)}</b>'
-                     f'<div style="color:{GREY}">{esc(a.evidence)}. Rule: {esc(a.rule[0].lower() + a.rule[1:] if not a.rule.startswith('SEC') else 'energy per tonne' + a.rule[3:])}.</div>')
-            c2.metric("Yearly cost", lakh(a.inr_year))
+                     f'<div class="u-ev"><span>Observed <b>{esc(a.observed)}</b></span><span>Target <b>{esc(a.target)}</b></span>'
+                     f'<span>Gap <b>{esc(a.gap)}</b></span></div>'
+                     f'<div style="color:{GREY}">{esc(a.evidence)}. Rule: {esc(a.rule)}.</div>')
+            c2.metric("Estimated yearly cost", lakh(a.inr_year))
             c3.write(f"**{decisions.get(a.action, 'Waiting for decision')}**")
+    st.warning(f"Do not add these up as a promise. Some savings overlap: merging furnace batches also changes how much heating falls in peak hours. "
+               f"Each one is a separate estimate; the simple total is {lakh(EST_INR)}." + (f" Measured together, the accepted fixes save {lakh(L['inr'])}." if DONE else
+               " The Savings page measures the accepted fixes together, so nothing is counted twice."))
     st.subheader("Look inside a machine")
     c1, c2 = st.columns(2)
     m = c1.selectbox("Machine", fm.MACHINES)
@@ -270,8 +276,23 @@ def optimiser_page():
     f.update_xaxes(range=[0, 24], dtick=3, ticksuffix=":00")
     f.update_yaxes(autorange="reversed")
     plot(f, "gantt")
+    st.subheader("Why each slot was chosen")
+    show('<div class="u-table"><table><tr><th>Batch</th><th>Today</th><th>Best plan</th><th>Average price</th><th>Must finish by</th><th>Saves per day</th><th>Reason</th></tr>' + "".join(
+        f"<tr><td>{esc(j.Batch)}<br><small>{esc(j.Machine)}</small></td>"
+        f"<td>{int(j.Current_start_hour)}:00–{int(j.Current_start_hour + j.Duration_h)}:00</td><td><b>{int(j.Best)}:00–{int(j.Best + j.Duration_h)}:00</b></td>"
+        f"<td>₹{np.mean(rates[int(j.Current_start_hour):int(j.Current_start_hour + j.Duration_h)]):.2f} → ₹{np.mean(rates[int(j.Best):int(j.Best + j.Duration_h)]):.2f}</td>"
+        f"<td>{int(j.Deadline_hour)}:00</td>"
+        f"<td>₹{j.Energy_kWh / j.Duration_h * (sum(rates[int(j.Current_start_hour):int(j.Current_start_hour + j.Duration_h)]) - sum(rates[int(j.Best):int(j.Best + j.Duration_h)])):,.0f}</td>"
+        f"<td>{fm.plan_reason(j, int(j.Best), rates)}</td></tr>" for j in j2.itertuples()) + "</table></div>")
+    busy = [(str(j.Machine).strip(), h) for j in j2.itertuples() for h in range(int(j.Best), int(j.Best + j.Duration_h))]
+    checks = [("No machine runs two batches at once", len(busy) == len(set(busy))),
+              ("Every batch starts and finishes inside its window", bool(((j2.Best >= j2.Earliest_start_hour) & (j2.Best + j2.Duration_h <= j2.Deadline_hour)).all())),
+              (f"Power stays within {limit} kW", p1 <= limit + 1e-6)]
+    show(" ".join(f'<span class="u-tag {"g" if ok else "r"}">{"✓" if ok else "✗"} {t}</span>' for t, ok in checks))
     st.caption("Every allowed combination was checked, so this is the cheapest plan." if optimal else
                "Best plan found within the search limit. A cheaper one may exist.")
+    st.info(f"This is one example day where most batches start in peak hours, so do not multiply it by 365. The yearly estimate in the Action Centre "
+            f"({lakh(EST['A4']['inr'])}) uses the average of 60 days and moves only part of the furnace work.")
     if decisions.get("A4") == "Accepted":
         st.success("The off-peak plan is already accepted in the Action Centre.")
         next_page("action", "review the decisions")
@@ -326,19 +347,33 @@ def savings_page():
         st.page_link(P["action"], label="Open the Action Centre", icon=":material/arrow_forward:")
         st.stop()
     est = sum(EST[k]["inr"] for k in accepted)
-    real = V["kwh"] > V["margin"]
-    c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
-    invest = c2.number_input("First-year cost (₹)", 50000.0, 5000000.0, float(cfg["invest"]), 10000.0,
-                             help="Metering kit, installation and 12 months of subscription.")
-    cfg["invest"] = invest
-    pay = invest / V["inr_year"] * 12 if V["inr_year"] > 0 else None
-    with c1:
-        st.markdown("**Energy saving is larger than the measurement uncertainty.**" if real else
-                    "**The energy saving is too small to tell apart from normal day-to-day variation.**")
-    cards([("Verified saving per year", lakh(V["inr_year"]), f"Estimate before acting: {lakh(est)}", "good"),
-           ("Energy saved for the same output", f"{V['pct']:.1%}", f"{V['kwh']:,.0f} ± {V['margin']:,.0f} kWh in 30 days", ""),
-           ("Carbon avoided per year", f"{V['kwh_year'] * cfg['grid_factor'] / 1000:.0f} t CO₂", "At the current grid factor", ""),
-           ("Payback", f"{pay:.1f} months" if pay else "None", f"On {lakh(invest)} first-year cost", "")])
+    iv = invest()
+    st.markdown("**Energy saving is larger than the measurement uncertainty.**" if V["kwh"] > V["margin"] else
+                "**The energy saving is too small to tell apart from normal day-to-day variation.**")
+    cards([("Verified saving per year", lakh(L["inr"]), f"Estimate before acting: {lakh(est)}", "good"),
+           ("Less energy, same output", f"{L['pct']:.1%}", f"{L['kwh']:,.0f} kWh a year", ""),
+           ("Carbon avoided per year", f"{L['co2']:.0f} t CO₂", f"At {cfg['grid_factor']:.3f} t per MWh", ""),
+           ("Payback", f"{iv['pay']:.1f} months" if iv["pay"] else "None", f"On {lakh(iv['up'])} upfront", "")])
+    st.subheader("How the numbers connect")
+    a = L["after"]
+    row = lambda n, x, y, f, g=None: f"<tr><td>{n}</td><td>{f(x)}</td><td>{f(y)}</td><td>{g or f'{y / x - 1:+.1%}'}</td></tr>"
+    num = lambda x: f"{x:,.0f}"
+    show('<div class="u-table"><table><tr><th>One year, same output</th><th>Before</th><th>After</th><th>Change</th></tr>'
+         + row("Output (tonnes)", B["tonnes"], a["tonnes"], num, "Same") + row("Energy per tonne (kWh)", B["sec"], a["sec"], lambda x: f"{x:.1f}")
+         + row("Energy (kWh)", B["kwh"], a["kwh"], num) + row("Average power price (₹ per kWh)", B["rate"], a["rate"], lambda x: f"{x:.2f}")
+         + row("Power cost (₹)", B["cost"], a["cost"], num) + row("Carbon from electricity (t CO₂)", B["s2"], a["s2"], lambda x: f"{x:,.1f}")
+         + "</table></div>")
+    show(f'<div class="u-sub" style="max-width:none">{lakh(L["inr_less"])} from using less energy + {lakh(L["inr_cheaper"])} from cheaper hours = <b>{lakh(L["inr"])}</b>. '
+         f'All pages use this one table.</div>')
+    st.subheader("Is it worth the money?")
+    cards([("Paid on day one", lakh(iv["up"]), "Metering kit and installation", ""), ("Saving per month", lakh(iv["save"]), "From the table above", ""),
+           ("Kept after subscription", f"₹{iv['net']:,.0f}", f"₹{cfg['sub']:,.0f} a month subscription", ""),
+           ("Gain over three years", lakh(iv["three"]), "After all costs, if savings hold", "good" if iv["three"] > 0 else "bad")])
+    if iv["pay"] and iv["pay"] <= 12:
+        st.success("Recommendation: go ahead with a pilot. The money comes back within 12 months, which is the limit set in the Rollout plan.")
+    else:
+        st.warning("Recommendation: wait. The money does not come back within 12 months, which is the limit set in the Rollout plan.")
+    st.page_link(P["rollout"], label="Change these costs in the Rollout plan", icon=":material/tune:")
     st.subheader("Output and quality check")
     d = V["daily"][V["daily"].working]
     q0, q1 = (d[d.period == p] for p in ("Baseline", "After"))
@@ -346,8 +381,8 @@ def savings_page():
     show('<div class="u-table"><table><tr><th>Check</th><th>Before</th><th>After</th></tr>'
          f'<tr><td>Tonnes per working day</td><td>{q0.tonnes.mean():.2f}</td><td>{q1.tonnes.mean():.2f}</td></tr>'
          f'<tr><td>Good parts</td><td>{good0:.1%}</td><td>{good1:.1%}</td></tr>'
-         f'<tr><td>Energy per tonne</td><td>{BASE["sec"]:.0f} kWh</td><td>{AFTER["sec"]:.0f} kWh</td></tr></table></div>')
-    st.caption("In this simulation the fixes do not change output or rejects, so any small difference is normal daily variation. A pilot must confirm this on a real line.")
+         '</table></div>')
+    st.caption("The simulation holds average output and rejects equal, to compare like for like. It does not prove the fixes protect quality. A pilot must confirm that on a real line.")
     st.subheader("Expected use against actual use")
     d = V["daily"]
     f = fig(360)
@@ -357,49 +392,53 @@ def savings_page():
     f.add_vline(x=fm.AFTER_START.timestamp() * 1000, line=dict(color=RUST, width=1.5), annotation_text="Fixes start", annotation_position="top right")
     f.update_yaxes(title="kWh per day", rangemode="tozero")
     plot(f, "ver")
+    st.caption(f"In the 30-day check the plant used {V['actual']:,.0f} kWh against {V['expected']:,.0f} kWh expected: {V['kwh']:,.0f} ± {V['margin']:,.0f} kWh saved.")
     st.caption(f"Baseline model: daily energy from tonnes made and working days. On working days it explains {V['r2_work']:.0%} of the variation; "
                f"typical error is {V['cv']:.1%} of daily use. The dips are Sundays.")
     st.subheader("Where the energy saving came from")
-    a, b = fm.machine_sec(DF, "Baseline"), fm.machine_sec(DF, "After")
-    diff = (b - a)[lambda s: s.abs() >= 0.5].sort_values()
+    m0, m1 = fm.machine_sec(DF, "Baseline"), fm.machine_sec(DF, "After")
+    # Scaled so the bars end at the same-output figure used on every page
+    diff = ((m1 - m0) * (L["after"]["sec"] - B["sec"]) / (m1.sum() - m0.sum()))[lambda s: s.abs() >= 0.5].sort_values()
     f = fig(360)
     f.add_waterfall(x=["Before", *diff.index, "After"], measure=["absolute"] + ["relative"] * len(diff) + ["total"],
-                    y=[a.sum(), *diff, 0], text=[f"{a.sum():.0f}", *[f"{v:+.0f}" for v in diff], f"{b.sum():.0f}"],
+                    y=[m0.sum(), *diff, 0], text=[f"{m0.sum():.0f}", *[f"{v:+.0f}" for v in diff], f"{L['after']['sec']:.0f}"],
                     textposition="outside", cliponaxis=False, connector=dict(line=dict(color=ui.LINE)),
                     decreasing=dict(marker_color=TEAL), increasing=dict(marker_color=RUST), totals=dict(marker_color=NAVY),
                     hovertemplate="%{x}: %{text} kWh/t<extra></extra>")
-    lo = np.floor(min(a.sum(), b.sum()) / 50 - 1) * 50
-    f.update_yaxes(range=[lo, a.sum() * 1.03], title="kWh per tonne (axis is cut)")
+    lo = np.floor(min(m0.sum(), m1.sum()) / 50 - 1) * 50
+    f.update_yaxes(range=[lo, m0.sum() * 1.03], title="kWh per tonne (axis is cut)")
     f.update_layout(showlegend=False)
     plot(f, "bridge")
     rows = [("Accepted actions", ", ".join(fm.ACTIONS[k]["title"] for k in accepted)),
-            ("Energy per tonne, before", f"{BASE['sec']:.0f} kWh"), ("Energy per tonne, after", f"{AFTER['sec']:.0f} kWh"),
-            ("Verified saving per year", f"Rs {V['inr_year']:,.0f}"), ("Energy saved per year", f"{V['kwh_year']:,.0f} kWh"),
-            ("Uncertainty on 30-day energy saving", f"+/- {V['margin']:,.0f} kWh"),
-            ("First-year cost", f"Rs {invest:,.0f}"), ("Simple payback", f"{pay:.1f} months" if pay else "None")]
+            ("Output per year (same before and after)", f"{B['tonnes']:,.0f} tonnes"),
+            ("Energy per tonne", f"{B['sec']:.1f} to {a['sec']:.1f} kWh ({-L['pct']:.1%})"),
+            ("Power cost per year", f"Rs {B['cost']:,.0f} to Rs {a['cost']:,.0f}"),
+            ("Verified saving per year", f"Rs {L['inr']:,.0f}"), ("Energy saved per year", f"{L['kwh']:,.0f} kWh"),
+            ("Saved in the 30-day check", f"{V['kwh']:,.0f} +/- {V['margin']:,.0f} kWh"),
+            ("Carbon avoided per year", f"{L['co2']:.1f} t CO2")]
+    money = [("Paid on day one", f"Rs {iv['up']:,.0f}"), ("Subscription", f"Rs {cfg['sub']:,.0f} a month"),
+             ("Payback after subscription", f"{iv['pay']:.1f} months" if iv["pay"] else "Not reached"), ("Gain over three years", f"Rs {iv['three']:,.0f}")]
     st.download_button("Download the loan-ready savings report (PDF)", reports.make_pdf(
-        "UrjaOS savings report", f"Simulated forging factory. Prepared {date.today():%d %b %Y}", [("Result", rows)],
+        "UrjaOS savings report", f"Simulated forging factory. Prepared {date.today():%d %b %Y}", [("Result", rows), ("Investment", money)],
         ["Baseline: 60 days. Check period: 30 days, scaled to a year.",
          "Expected use is a regression of daily kWh on tonnes and working days.",
-         "Rupee saving = expected kWh at the baseline average price, less actual cost."]),
+         "Rupee saving = yearly power cost before, less yearly power cost after, at the same output.",
+         f"Prices: Rs {cfg['base_rate']:.2f} per kWh, +{cfg['peak_pct']:.0f}% in peak hours, -{cfg['night_pct']:.0f}% at night."]),
         "UrjaOS_savings_report.pdf", "application/pdf", type="primary")
     next_page("passport", "share the carbon result with a buyer")
 
 
 def passport_page():
     head("Carbon Passport", "One page an OEM buyer can read: the carbon in each part and how it is falling.", 5)
-    s1, s2 = carbon(NOW)
-    b1, b2 = carbon(BASE)
-    per = lambda a, s: a * 1000 / (s["good"] * 1000)  # kg CO2e per kg of good product
-    i0, i1 = per(b1 + b2, BASE), per(s1 + s2, NOW)
-    period = "1 to 30 Nov 2026" if DONE else "1 Sep to 30 Oct 2026"
+    s1, s2, i0, i1 = NOW["s1"], NOW["s2"], B["co2_kg"], NOW["co2_kg"]
+    period = "Yearly figures, from the November 2026 check" if DONE else "Yearly figures, from September and October 2026"
     parts = pd.DataFrame([{"Part": n, "Weight (kg)": p["kg"], "Before (kg CO₂e)": round(i0 * p["kg"], 2),
                            "Now (kg CO₂e)": round(i1 * p["kg"], 2)} for n, p in fm.PARTS.items()])
     show(f'<div class="u-pass"><div class="top"><div><b>Supplier Carbon Passport</b><br>Demo Forging Works (fictional)</div>'
          f'<div style="text-align:right">{period}<br>Simulated data, not verified</div></div><div class="body"><div class="u-grid" style="margin:0">'
          + "".join(f'<div><div style="color:{GREY}">{l}</div><div style="font:700 1.5rem Poppins,sans-serif">{v}</div></div>' for l, v in [
              ("Per kg of good product", f"{i1:.2f} kg CO₂e"), ("Change from baseline", f"{i1 / i0 - 1:+.1%}" if DONE else "Baseline"),
-             ("Fuel burned on site (Scope 1)", f"{s1:.2f} t"), ("Bought electricity (Scope 2)", f"{s2:.1f} t")]) + "</div></div></div>")
+             ("Fuel burned on site (Scope 1)", f"{s1:.1f} t a year"), ("Bought electricity (Scope 2)", f"{s2:,.0f} t a year")]) + "</div></div></div>")
     c1, c2 = st.columns([3, 2], gap="large")
     with c1:
         st.subheader("Carbon in each part")
@@ -417,17 +456,25 @@ def passport_page():
         kg = fm.PARTS[n]["kg"]
         st.metric("Carbon in this order", f"{i1 * kg * q / 1000:.1f} t CO₂e",
                   f"{(i1 - i0) * kg * q / 1000:.1f} t vs baseline" if DONE else None, delta_color="inverse")
-    st.warning("Covers the factory gate only: site fuel and bought electricity. Steel making (Scope 3) is not included and is usually the largest "
-               "share of a forging's footprint, so a buyer would need to add it.")
+    st.subheader("What is counted")
+    show('<div class="u-table"><table><tr><th>Part</th><th>Counted?</th><th>How</th></tr>'
+         f'<tr><td>Scope 1: fuel burned on site</td><td><span class="u-tag g">Yes</span></td><td>Diesel, {cfg["diesel_l_month"]:.0f} litres a month × {cfg["diesel_factor"]} kg CO₂e per litre (assumed use)</td></tr>'
+         f'<tr><td>Scope 2: bought electricity</td><td><span class="u-tag g">Yes</span></td><td>kWh × {cfg["grid_factor"]:.3f} t CO₂ per MWh, location-based</td></tr>'
+         '<tr><td>Scope 3: steel, transport, other suppliers</td><td><span class="u-tag r">No</span></td><td>Usually the largest share of a forging. A buyer must add it.</td></tr>'
+         '<tr><td>Sharing between parts</td><td>By weight</td><td>Total carbon ÷ good output in kg × part weight. Rejected parts are charged to the good ones.</td></tr></table></div>')
+    if DONE:
+        st.caption(f"Total carbon falls {1 - i1 / i0:.1%}, slightly less than the {L['pct']:.1%} energy saving, because site diesel does not change.")
     doc = {"product_footprints": [{"part": r["Part"], "unit": "piece", "kg_co2e": r["Now (kg CO₂e)"]} for r in parts.to_dict("records")],
-           "period": period, "boundary": "gate-to-gate, Scope 1 and 2 only", "scope1_t": round(s1, 3), "scope2_t": round(s2, 3),
+           "period": period, "boundary": "gate-to-gate, Scope 1 and 2 only; Scope 3 excluded", "allocation": "by weight, good output only",
+           "scope1_t_per_year": round(s1, 3), "scope2_t_per_year": round(s2, 3),
            "grid_factor_t_per_mwh": cfg["grid_factor"], "status": "simulated, unverified prototype"}
-    rows = [("Per kg of good product", f"{i1:.3f} kg CO2e"), ("Scope 1, site diesel", f"{s1:.2f} t CO2e"), ("Scope 2, electricity", f"{s2:.2f} t CO2e")]
+    rows = [("Per kg of good product", f"{i1:.3f} kg CO2e"), ("Scope 1, site diesel", f"{s1:.2f} t CO2e a year"),
+            ("Scope 2, electricity", f"{s2:.1f} t CO2e a year"), ("Scope 3, including steel", "Not included")]
     prow = [(f"{r['Part']} ({r['Weight (kg)']} kg)", f"{r['Now (kg CO₂e)']} kg CO2e (baseline {r['Before (kg CO₂e)']})") for r in parts.to_dict("records")]
     c1, c2, _ = st.columns([2, 2, 2])
     c1.download_button("Download passport (PDF)", reports.make_pdf(
         "Supplier Carbon Passport", f"Demo Forging Works (fictional). Period: {period}", [("Factory", rows), ("Parts", prow)],
-        [f"Grid factor: {cfg['grid_factor']:.3f} t CO2/MWh. Diesel: {cfg['diesel_factor']} kg CO2e per litre.",
+        [f"Grid factor: {cfg['grid_factor']:.3f} t CO2/MWh (default: CEA CO2 Baseline Database v22.0, FY 2025-26). Diesel: {cfg['diesel_factor']} kg CO2e per litre.",
          "Emissions are shared between parts by weight and charged to good parts only.", "Steel production and other Scope 3 emissions are excluded."]),
         "UrjaOS_carbon_passport.pdf", "application/pdf", type="primary", width="stretch")
     c2.download_button("Download data (JSON)", json.dumps(doc, indent=2, ensure_ascii=False), "UrjaOS_carbon_passport.json", "application/json", width="stretch")
@@ -477,14 +524,13 @@ def rollout_page():
     head("Rollout plan", "What one factory pays, how fast it earns that back, and what happens at scale.")
     st.subheader("One factory")
     c = st.columns(3)
-    kit = c[0].number_input("Metering kit (₹)", 50000, 1000000, 200000, 10000)
-    inst = c[1].number_input("Installation (₹)", 0, 500000, 50000, 5000)
-    sub = c[2].number_input("Subscription (₹ per month)", 0, 50000, 10000, 500)
-    save = YEAR["inr"] / 12
-    up, net = kit + inst, save - sub
-    pay = up / net if net > 0 else None
+    cfg["kit"] = c[0].number_input("Metering kit (₹)", 50000, 1000000, int(cfg["kit"]), 10000)
+    cfg["install"] = c[1].number_input("Installation (₹)", 0, 500000, int(cfg["install"]), 5000)
+    cfg["sub"] = sub = c[2].number_input("Subscription (₹ per month)", 0, 50000, int(cfg["sub"]), 500)
+    iv = invest()
+    up, save, net, pay = iv["up"], iv["save"], iv["net"], iv["pay"]
     cards([("Paid on day one", lakh(up), "Kit and installation", ""),
-           ("Saving per month", lakh(save), YEAR["basis"].capitalize(), "good"),
+           ("Saving per month", lakh(save), YEAR["basis"], "good"),
            ("Kept after subscription", f"₹{net:,.0f}", "Per month", "good" if net > 0 else "bad"),
            ("Money back in", f"{pay:.1f} months" if pay else "Not reached", "Upfront cost ÷ monthly amount kept", "")])
     m = np.arange(0, 37)
@@ -494,7 +540,7 @@ def rollout_page():
     f.update_xaxes(title="Months after installation", dtick=6)
     f.update_yaxes(title="Total money gained (₹ lakh)")
     plot(f, "cash")
-    st.caption("Assumes savings start in month one and stay level. The Savings page adds 12 months of subscription to the cost, so its payback figure is slightly different.")
+    st.caption("Assumes savings start in month one and stay level. The Savings page uses these same costs.")
     c1, c2 = st.columns(2, gap="large")
     with c1:
         st.subheader("Pay with a loan")
@@ -511,7 +557,7 @@ def rollout_page():
         hit = st.slider("Share of the demo saving they reach (%)", 20, 100, 60, 5, help="Real plants vary, so the default is cautious.") / 100
         show('<div class="u-table"><table>'
              f'<tr><td>Saved by factories</td><td><b>₹{plants * hit * YEAR["inr"] / 1e7:,.0f} crore a year</b></td></tr>'
-             f'<tr><td>Carbon avoided</td><td><b>{plants * hit * YEAR["kwh"] * cfg["grid_factor"] / 1000:,.0f} t CO₂ a year</b></td></tr>'
+             f'<tr><td>Carbon avoided</td><td><b>{plants * hit * YEAR["co2"]:,.0f} t CO₂ a year</b></td></tr>'
              f'<tr><td>UrjaOS subscription income</td><td><b>₹{plants * sub * 12 / 1e7:,.1f} crore a year</b></td></tr></table></div>')
     st.subheader("How it reaches factories")
     show('<div class="u-grid u-three">' + "".join(
@@ -605,6 +651,12 @@ def upload_tab():
             f.add_bar(y=g.index, x=g[k], name=k, orientation="h", marker_color=col, hovertemplate="%{y}: %{x:,.0f} kWh<extra>" + k + "</extra>")
     f.update_xaxes(title="kWh")
     plot(f, "upload")
+    span = x.groupby("machine").ts.agg(["min", "max", "nunique"])
+    want = int(((span["max"] - span["min"]).dt.total_seconds() / 3600 / step).round().sum() + len(span))
+    have = int(span["nunique"].sum())
+    st.markdown("**Data quality**")
+    cards([("Coverage", f"{min(1, have / want):.1%}", f"{have:,} of {want:,} readings expected", ""), ("Missing readings", f"{max(0, want - have):,}", "Left empty, not estimated", ""),
+           ("Rows not used", f"{n - len(x):,}", "Blank, unreadable or below zero", ""), ("Last reading", f"{x.ts.max():%d %b %Y}", f"{x.ts.max():%H:%M}, every {step * 60:.0f} minutes", "")])
     st.caption(f"{len(x):,} of {n:,} rows used. Idle means power between 5% and 30% of a machine's own high load, so check it on the floor before acting. The file is not saved.")
 
 
@@ -623,6 +675,7 @@ def load_hipe():
 
 def hipe_page():
     head("Real meter check", "A simple idle check on real machines, using three months of meter data from a German electronics factory.")
+    st.info("Real data, but not from India and not from a forging plant. It shows that the meter rules work on real machines. None of the demo savings come from it.")
     try:
         d = load_hipe()
     except Exception as e:
@@ -655,6 +708,13 @@ def hipe_page():
     f.update_yaxes(title="Average kW", rangemode="tozero")
     f.update_xaxes(dtick=3, ticksuffix=":00")
     plot(f, "hipe_day")
+    st.subheader("Data quality")
+    q = d.groupby("machine").agg(n=("observed", "size"), ok=("observed", "sum"), last=("ts", "max"))
+    q["miss"], q["neg"] = q.n - q.ok, d[d.observed & (d.kw < 0)].groupby("machine").size().reindex(q.index).fillna(0).astype(int)
+    q = pd.DataFrame({"Meter": q.index, "Readings expected": q.n, "Readings present": q.ok, "Missing": q["miss"], "Coverage (%)": (q.ok / q.n * 100).round(2),
+                      "Estimated": 0, "Below zero": q.neg, "Last reading": q["last"].dt.strftime("%d %b %Y %H:%M")})
+    st.dataframe(q, hide_index=True, width="stretch")
+    st.caption("Missing readings are left empty and never estimated. Readings below zero are kept in the file and counted as zero energy.")
     st.caption("Idle here means switched on but below 30% of the machine's own high load. This is a screening rule, not proof of waste. "
                "Source: HIPE dataset, Karlsruhe Institute of Technology, CC BY 4.0. It is not Indian forging data.")
 
@@ -674,21 +734,22 @@ def own_data_page():
 
 def about_page():
     head("Data and settings", "What is real, what is simulated, and the numbers you can change.")
-    st.markdown("""
-| Item | Real or simulated | Source |
-| --- | --- | --- |
-| Demo forging factory: machines, tonnes, rejects | **Simulated** | Built in this app |
-| The 30 days after the fixes | **Simulated** | Effect of each fix is assumed, then measured by the savings model |
-| Real meter check | **Real** | HIPE dataset, KIT Germany, 2017, CC BY 4.0 |
-| Furnace comparison, 497 and 330 kWh/t | **Real** | Bureau of Energy Efficiency forging report, 2021 |
-| Power prices | Example based on Tamil Nadu time-of-day rates | Change below to match your bill |
-| Grid factor 0.710 | Real, older edition (v21) | Central Electricity Authority. Version 22 came out in August 2026 |
-| Solar price and yield, oil price, loan rate | Assumptions | Change them on their pages |
-| Oil furnace, 185 kg oil equivalent per tonne | **Real** | Bureau of Energy Efficiency forging report, 2021 |
-| Diesel use | **Simulated** | Diesel factor of 2.68 kg CO₂e per litre is a common approximate value |
-
-UrjaOS gives advice only. It does not control machines.
-""")
+    st.caption("Sources last checked: 29 December 2026.")
+    kind = {"Real": "g", "Simulated": "a", "Assumed": "r"}
+    rows = [
+        ("Demo factory: machines, output, rejects", "Simulated", "Built in this app", "Sep to Nov 2026"),
+        ("The 30 days after the fixes", "Simulated", "Effect of each fix is assumed, then measured by the savings model", "Nov 2026"),
+        ("Real meter check", "Real", '<a href="https://www.energystatusdata.kit.edu/hipe.php">HIPE dataset v1.0.1, KIT Germany (CC BY 4.0)</a>', "Oct to Dec 2017"),
+        ("Grid factor, 0.675 t CO₂ per MWh", "Real", '<a href="https://cea.nic.in/api/cdm-report-version/view-pdf/en/82">CEA CO₂ Baseline Database v22.0, August 2026</a>', "FY 2025-26"),
+        ("Power price, ₹7.50, +25% peak, −5% night", "Real", "Tamil Nadu High Tension industry (HT I) rate, TNERC. Demand charge and electricity tax are not included", "FY 2026-27"),
+        ("Furnace averages: 497 and 330 kWh/t; oil 185 kg oil equivalent/t", "Real", '<a href="https://beeindia.gov.in/sites/default/files/Forging_Sector_Energy_Mapping_Report.pdf">BEE Forging Sector Energy Mapping</a>', "2021"),
+        ("Machine targets", "Assumed", "Set for this demo plant", "2026"),
+        ("Diesel: 120 litres a month, 2.68 kg CO₂e per litre", "Assumed", "Common approximate factor", "Not dated"),
+        ("Solar price and yield, oil price, loan rate", "Assumed", "Change them on their pages", "2026"),
+        ("Kit, installation and subscription prices", "Assumed", "UrjaOS price plan", "2026")]
+    show('<div class="u-table"><table><tr><th>Item</th><th>Type</th><th>Source</th><th>Period</th></tr>' + "".join(
+        f'<tr><td>{a}</td><td><span class="u-tag {kind[b]}">{b}</span></td><td>{c}</td><td>{d}</td></tr>' for a, b, c, d in rows) + "</table></div>")
+    st.write("If you change a setting below, the app uses your value and not the source shown here. UrjaOS gives advice only. It does not control machines.")
     st.subheader("Change the settings")
     with st.form("cfg"):
         c = st.columns(3)
