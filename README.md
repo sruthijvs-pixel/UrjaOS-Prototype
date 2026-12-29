@@ -11,13 +11,16 @@ Detect, diagnose, recommend, act, verify, report. Accepting a fix in the Action 
 | Page | What it does |
 | --- | --- |
 | Plant Control Tower | Energy per tonne, cost per part, carbon and machine status |
-| Machine Intelligence | Rule-based alerts with evidence and yearly cost |
+| Machine Intelligence | Rule-based alerts, yearly cost and equipment health trends |
 | Smart Optimiser | Cheapest batch schedule within delivery and power limits |
 | Action Centre | Accept or reject fixes, with a saved history |
 | Savings & Performance | Checks savings against a production-adjusted baseline |
 | Carbon Passport | Scope 1 and 2 carbon per part, as PDF and JSON |
+| Solar and fuel switch | Rooftop solar matched to plant load, and oil to induction |
+| Rollout plan | Cost, payback, loan and scale calculators |
+| How it works | Architecture diagram and tools |
 | Real meter check | A simple idle check on real HIPE machine data |
-| Use your own numbers | KPI, savings and carbon calculators for any factory |
+| Use your own data | Meter file upload, plus KPI, savings and carbon calculators |
 
 ## Run it
 

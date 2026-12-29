@@ -36,6 +36,15 @@ CSS = """
 .u-m{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .u-tag{font-size:.78rem;font-weight:700;border-radius:6px;padding:2px 8px;white-space:nowrap}
 .u-tag.r{background:#FBE3D8;color:#A53A11}.u-tag.a{background:#FCF0D2;color:#7A5605}.u-tag.g{background:#DDEFEA;color:#0F5E51}
+.u-table{overflow-x:auto;margin:.3rem 0 .8rem}.u-table table{width:100%;border-collapse:collapse;background:#fff}
+.u-table th,.u-table td{border:1px solid #E7DFD4;padding:9px 14px;text-align:left;font-variant-numeric:tabular-nums}.u-table th{background:#F6F1EA}
+.u-flow{display:flex;gap:18px;flex-wrap:wrap;margin:.4rem 0 .8rem}
+.u-col{flex:1;min-width:132px;background:#F6F1EA;border-radius:12px;padding:11px;position:relative}
+.u-col:not(:last-child)::after{content:"→";position:absolute;right:-17px;top:44%;color:#C2491A;font-weight:700;font-size:1.2rem}
+.u-col .h{font-weight:700}.u-col .s{color:#66707F;font-size:.88rem;margin-bottom:8px}
+.u-col .built,.u-col .plan{border-radius:8px;padding:8px 10px;margin-top:8px;font-size:.92rem;line-height:1.35}
+.u-col .built{background:#DDEFEA;color:#0F5E51}.u-col .plan{background:#FCF0D2;color:#7A5605}
+[data-testid="stMain"] [data-testid="stPageLink"] a{background:#FBE3D8;border-radius:8px;padding:8px 14px;width:fit-content}
 .u-pass{border:2px solid #16233A;border-radius:16px;overflow:hidden;background:#fff;margin:.4rem 0 1rem}
 .u-pass .top{background:#16233A;color:#fff;padding:16px 22px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .u-pass .top b{font-family:'Poppins',sans-serif;font-size:1.2rem}

@@ -135,7 +135,7 @@ def simulate(accepted=()):
             comp[24:88] = True
             kw[4, comp] = 41 * T / comp.sum() * 4
             state[4, comp] = "Running"
-        leak = 2.5 * (0.5 if "A3" in act else 1)
+        leak = (2.2 + 0.01 * d) * (0.45 if "A3" in act else 1)  # leaks grow slowly
         kw[4] += leak
         state[4][state[4] == "Off"] = "Idle"
         kw *= noise[d]
@@ -274,3 +274,40 @@ def verify(df):
             "pct": saved / a.expected.sum(), "margin": 1.96 * rmse * np.sqrt(len(a)),
             "kwh_year": saved * yr, "inr_year": inr * yr,
             "bill_year": base_rate * d.kwh[b].sum() / b.sum() * 365}
+
+
+def leak_trend(df, limit=3.5):
+    """Weekly compressor load with no production, and when it reaches a limit."""
+    c = df[(df.machine == "Air compressor") & (df.state == "Idle") & (df.period == "Baseline")]
+    d = c.groupby("date").kwh.mean() * 4
+    x = (d.index - BASE_START).days.to_numpy()
+    slope, icept = np.polyfit(x, d.to_numpy(), 1)
+    days = (limit - icept) / slope if slope > 0 else np.inf
+    hit = BASE_START + pd.Timedelta(days=float(days)) if days < 730 else None
+    return d, slope * 30, hit
+
+
+def heating_rate(df):
+    """Furnace kWh per tonne while heating only, day by day (a wear signal)."""
+    r = df[(df.machine == FURNACE) & (df.state == "Running")]
+    g = r.groupby("date").agg(k=("kwh", "sum"), t=("tonnes", "sum"))
+    return g.k / g.t
+
+
+def solar(df, cfg, kwp, daily_yield, period):
+    """Match rooftop solar to the plant load, 15 minutes at a time."""
+    x = df[df.period == period].groupby("ts").agg(kwh=("kwh", "sum")).reset_index()
+    h = x.ts.dt.hour + x.ts.dt.minute / 60 + 0.125
+    shape = np.sin(np.pi * (h - 6) / 12).where((h > 6) & (h < 18), 0.0)
+    x["sun"] = shape / (shape.sum() / x.ts.dt.normalize().nunique()) * kwp * daily_yield
+    x["used"] = np.minimum(x.sun, x.kwh)
+    rate = tariff_by_hour(cfg)[x.ts.dt.hour.to_numpy()]
+    yr = 365 / x.ts.dt.normalize().nunique()
+    return {"by_hour": x.assign(h=x.ts.dt.hour).groupby("h")[["kwh", "sun", "used"]].sum() / x.ts.dt.normalize().nunique(),
+            "made": x.sun.sum() * yr, "used": x.used.sum() * yr, "load": x.kwh.sum() * yr, "inr": (x.used * rate).sum() * yr}
+
+
+def classify(x):
+    """Off, idle or running from power alone: 5% and 30% of each machine's high load."""
+    high = x.groupby("machine").kw.transform(lambda s: s.quantile(.99))
+    return np.select([x.kw < .05 * high, x.kw < .30 * high], ["Off", "Idle"], "Running")
