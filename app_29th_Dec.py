@@ -30,17 +30,19 @@ if "ws" not in st.session_state:
     st.session_state["ws"] = st.query_params.get("ws") or uuid.uuid4().hex[:10]
 WS = st.session_state["ws"]
 cfg = st.session_state.setdefault("cfg", dict(fm.DEFAULTS))
+for _k, _v in fm.DEFAULTS.items():
+    cfg.setdefault(_k, _v)
 
 
 @st.cache_data(show_spinner="Building the demo factory...", max_entries=16)
-def load_factory(accepted):
+def load_factory(accepted, version):
     return fm.simulate(accepted)
 
 
 @st.cache_data(max_entries=16, show_spinner=False)
-def analyse(accepted, cfg_items):
+def analyse(accepted, cfg_items, version):
     c = dict(cfg_items)
-    df = fm.price(load_factory(accepted), c)
+    df = fm.price(load_factory(accepted, version), c)
     ver = fm.verify(df)
     return {"df": df, "base": fm.summary(df, "Baseline"), "after": fm.summary(df, "After"),
             "ver": ver, "ledger": fm.ledger(df, ver, c), "alerts": fm.alerts(df, c), "est": fm.estimates(df, c),
@@ -49,7 +51,8 @@ def analyse(accepted, cfg_items):
 
 decisions = store.latest(WS)
 accepted = tuple(k for k in fm.ACTIONS if decisions.get(k) == "Accepted")
-R = analyse(accepted, tuple(sorted(cfg.items())))
+# The version keeps saved results from an older model out of the new app
+R = analyse(accepted, tuple(sorted(cfg.items())), fm.MODEL_VERSION)
 DF, BASE, AFTER, V, AL, EST, L = (R[k] for k in ("df", "base", "after", "ver", "alerts", "est", "ledger"))
 DONE = bool(accepted)
 # Every page reads these yearly figures, so the numbers always agree

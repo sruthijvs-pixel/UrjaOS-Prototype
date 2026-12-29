@@ -7,6 +7,7 @@ energy consumption (SEC) is an outcome of the model and not an input.
 import numpy as np
 import pandas as pd
 
+MODEL_VERSION = "2026-12-29.3"  # change this whenever the simulation changes
 BASE_START = pd.Timestamp("2026-09-01")
 BASE_DAYS, AFTER_DAYS = 60, 30
 AFTER_START = BASE_START + pd.Timedelta(days=BASE_DAYS)
