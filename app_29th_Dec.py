@@ -567,7 +567,7 @@ def rollout_page():
     st.subheader("How it reaches factories")
     show('<div class="u-grid u-three">' + "".join(
         f'<div class="u-card"><div class="l">{a}</div><b style="font-size:1.05rem">{b}</b><div class="d">{t}</div></div>' for a, b, t in [
-            ("Step 1: pilot, 12 months", "40 suppliers of one car maker, Pune", "Go ahead only if 70% of plants show at least a 10% measured cut."),
+            ("Step 1: pilot, 12 months", "5 plants first, 40 as the year 1 target, near Pune", "Grow from 5 to 40 only if 4 of the 5 cut energy per tonne by at least 10%. Go to step 2 only if 70% of year 1 plants do."),
             ("Step 2: grow", "More suppliers through OEM buyers", "Go ahead only if payback stays under 12 months and under 10% of plants leave."),
             ("Step 3: scale", "Other industries", "Foundries, textiles, ceramics and food plants, using the same meters and rules.")]) + "</div>")
     next_page("how", "see how it is built")
@@ -643,6 +643,9 @@ def upload_tab():
         st.error("This file could not be read. Please check that it is a CSV in the sample format.")
         return
     x["kw"] = x.kwh / step
+    if x.kw.max() > 1000:
+        st.warning("Check the unit. At least one machine shows more than 1,000 kW, which is very high for a small plant. "
+                   "The kwh column must hold energy in kWh, not Wh or kW. The figures below use the file as it is.")
     x["state"] = fm.classify(x)
     x["cost"] = x.kwh * fm.tariff_by_hour(cfg)[x.ts.dt.hour.to_numpy()]
     idle = x[x.state == "Idle"]
